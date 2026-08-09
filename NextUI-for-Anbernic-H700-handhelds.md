@@ -57,7 +57,11 @@ If you already copied your games, they'll show up. If not, power off your device
 
 ## How to update?
 
-Unzip the contents of the attached zip file to your NextUI card. Overwrite (/merge) the existing files.
+Unzip the contents of the `NextUI-xxx-h700-rcX-all.zip` file to your NextUI card. Overwrite (/merge) the existing files.
+
+If you like the terminal you can do:
+
+`unzip -o <drop the NextUI release zip here> -d <drop your SD card here>`
 
 ## What works and what doesn't?
 
