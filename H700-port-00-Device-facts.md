@@ -238,16 +238,15 @@ Consequences:
 3. `/tmp/.next` chain-exec exists in the stock wrapper; NextUI runs its own launch loop.
 4. `launcher.sh stop` kills via `SIGUSR1 dmenu.bin` — the shim `trap`s USR1.
 5. Model detection: `strings /mnt/vendor/bin/dmenu.bin | grep -m1 ^RG` → `RGXX_MODEL`
-   env — **confirmed working on 2026 firmware** (RG40XXV). Fallback detectors if it ever
-   breaks: fb0 mode `480x640` → 28xx, `xres/yres` in /sys/class/disp,
-   `axp2202-battery/display_id`, DTB lcd timings.
+   (stock display string). `h700-device.sh` maps that 1:1 to exact `DEVICE` SKU tokens
+   used for behaviour. Fallback detectors if the scrape ever breaks: fb0 mode
+   `480x640` → 28xx, `xres/yres` in /sys/class/disp, `axp2202-battery/display_id`,
+   DTB lcd timings.
 
-   Strings read straight out of the vendor `dmenu.bin` in each firmware's `appfs`
-   (p6, the partition mounted at `/mnt/vendor`): **`RGSP`**, `RG34xx`, `RG40xxH`.
-   ⚠ The RG SP's is a bare **`RGSP`** — no `xx` — so it matches none of the
-   `RG34xx*`/`RG40xx*` family globs in launch.sh and needs its own case. Before that
-   case existed it hit the `*) DEVICE="rg40xx"` fallback and NextUI drew the UI at
-   640×480 on a 720×480 panel, which is the "4:3 instead of 3:2" symptom users saw.
+   Confirmed stock strings from vendor `dmenu.bin` (p6 / `/mnt/vendor`): **`RGSP`**,
+   `RG34xx`, `RG34xxSP`, `RG40xxH`, `RG40xxV`, `RG28xx`, `RGcubexx`, and bare
+   `RG35xx` (Plus and 2024 share that string → `DEVICE=rg35xxplus`). Unknown /
+   empty scrapes fall back to `rg35xxplus` (640×480, no sticks).
 
 ## TG5040 (reference) — probed live
 - Kernel `4.9.191 aarch64` (TinaLinux/OpenWRT-flavored), **glibc 2.33**

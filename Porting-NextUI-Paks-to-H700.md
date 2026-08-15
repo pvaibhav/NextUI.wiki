@@ -59,7 +59,7 @@ NextUI exports a normalized environment including:
 
 ```text
 $PLATFORM             h700
-$DEVICE               device family
+$DEVICE               exact SKU token (see §7)
 $SDCARD_PATH          NextUI SD card
 $SYSTEM_PATH          .system/h700
 $USERDATA_PATH        platform-specific writable data
@@ -68,6 +68,7 @@ $BIOS_PATH            $ROMS_PATH
 $SAVES_PATH           $CHEATS_PATH
 $CORES_PATH           $LOGS_PATH
 $HOME
+$RGXX_MODEL           stock firmware name (display/logs only)
 ```
 
 Use these variables instead of `/mnt/sdcard`, `/mnt/mmc`, `/mnt/vendor`, `/usr/trimui`, raw `mmcblk` devices or `.userdata/tg5040`.
@@ -119,20 +120,25 @@ export LD_LIBRARY_PATH
 
 Audit libraries loaded with `dlopen` as well as those reported by `ldd`; missing runtime-loaded dependencies can fail silently.
 
-## 7. Handle the H700 device family
+## 7. Handle H700 DEVICE SKUs
 
-One `h700` platform covers several layouts:
+One `h700` platform; `$DEVICE` is an exact SKU token (not a family bucket):
 
-| `$DEVICE` | Relevant difference |
-|---|---|
-| `rg28xx` | Rotated 480x640 panel |
-| `rg34xx` | 720x480 family |
-| `rgsp` | 720x480, no analog sticks |
-| `rg35xx` | RG35XX family |
-| `rg40xx` | RG40XX family |
-| `cube` | 720x720 square panel |
+| `$DEVICE` | Panel (app) | Sticks | RGB |
+|---|---|---|---|
+| `rg28xx` | 640×480 via SDL rotation (physical 480×640) | none | no |
+| `rg34xx` | 720×480 | none | no |
+| `rg34xxsp` | 720×480 | dual | no |
+| `rgsp` | 720×480 | none | no |
+| `rg35xxplus` | 640×480 (Plus and 2024) | none | no |
+| `rg35xxh` | 640×480 | dual | no |
+| `rg35xxsp` | 640×480 | none | no |
+| `rg35xxpro` | 640×480 | dual | no |
+| `rg40xxv` | 640×480 | left | 1 bank |
+| `rg40xxh` | 640×480 | dual | 2 banks |
+| `rgcubexx` | 720×720 | dual | 2 banks |
 
-Use `$DEVICE` for layout families. `$RGXX_MODEL` contains the more specific model string when an exact model distinction is genuinely required.
+Key behaviour on `$DEVICE`. Use `$RGXX_MODEL` only for user-facing stock names / logs.
 
 SDL applications should inherit NextUI's environment, including `SDL_ROTATION` on RG28XX. Software that directly opens `/dev/fb0`, `/dev/input/event*`, LEDs, mixer controls or PMIC devices needs a real H700 port; TrimUI paths and mappings will not carry over. Do not assume every model has analog sticks, RGB LEDs, a lid sensor or HDMI.
 

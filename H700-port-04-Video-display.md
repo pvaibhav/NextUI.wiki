@@ -34,7 +34,7 @@ The stack:
 | RG34XXSP | 720×480 3:2 | 720×480 | Broad UI and scaling evidence gathered during bring-up |
 | RG SP | 720×480 3:2 | 720×480 | Same panel as RG34XXSP (`rg34xxsp_v1`, identical DTB timings); firmware-derived, never run on hardware |
 | RG28XX | 480×640 portrait | 640×480 logical | Driver-level rotation; see the rotation decision below |
-| RGcubexx | 720×720 | 720×720 | `is_cube` geometry path; community scaling feedback available |
+| RGcubexx | 720×720 | 720×720 | `panel_w/panel_h` 720×720 (`DEVICE=rgcubexx`); community scaling feedback available |
 
 ### 480p UI observations and overlay assets
 These panels are ~half the resolution of tg5040 (1280×720 / 1024×768); NextUI hadn't
@@ -61,8 +61,8 @@ two planned layers:
    context path — the entire 640×480 landscape frame is rotated onto the portrait
    panel at present time. The app-side coordinate space is plain 640×480 landscape;
    no NextUI code needs to know the panel is rotated.
-2. **GL level — removed.** `platform.c` initially also set `should_rotate =
-   is_rg28xx`, feeding `generic_video.c`'s dst-rect w/h swap in
+2. **GL level — removed.** `platform.c` initially also set `should_rotate` for
+   the RG28XX, feeding `generic_video.c`'s dst-rect w/h swap in
    `setRectToAspectRatio()`. The feared double-rotation was real: the UI path
    doesn't go through that function so menus looked fine, but minarch scaling
    broke — Aspect produced an undersized rect fitting neither axis (480×360 inside
@@ -181,14 +181,11 @@ RG35XXSP, RG35XXPRO, RG40XXH, RG40XXV, RGCubeXX). Calibrated and enabled today:
 
 The remaining models stay disabled with neutral 100/100/100 until measured. The
 RG SP keeps its own preset rather than sharing the RG34XXSP's, so calibrating one
-panel cannot silently retune the other. Selection keys on `RGXX_MODEL`
-(exact-model string from stock `dmenu.bin`; confirmed so far: `RG28xx`, `RG34xx`,
-`RG34xxSP`, `RGSP`, `RG40xxH`, `RG40xxV`, `RGcubexx` — RG35xx-family strings
-matched by prefix until confirmed) with `DEVICE` fallback, in both h700
-libmsettings and the settings app's reset-to-defaults. launch.sh maps `RG35xx*` →
-`DEVICE=rg35xx` instead of lumping the 35xx family into rg40xx. Further panel
-calibration = editing numbers in `displaycal.h` only. Default brightness on h700
-is 4 (tg5040 Brick keeps 2).
+panel cannot silently retune the other. Selection keys on exact `DEVICE` tokens
+(from `h700-device.sh`; e.g. `rg28xx`, `rg34xxsp`, `rgsp`, `rg40xxv`, `rgcubexx`,
+`rg35xxplus` for Plus/2024) in both h700 libmsettings and the settings app's
+reset-to-defaults. Further panel calibration = editing numbers in `displaycal.h`
+only. Default brightness on h700 is 4 (tg5040 Brick keeps 2).
 
 **What actually works on RG XX panels:** LCD backlight brightness, color temperature,
 white-point correction (displaycal), RGB tuning. The `enhance_*` display controls

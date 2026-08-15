@@ -118,9 +118,11 @@ Notable implementation details (`boot/boot.sh`):
 
 Responsibilities as shipped (`skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, ~225 lines):
 - `export PLATFORM=h700`, path exports, `/mnt/SDCARD` compat symlink.
-- **Device detection**: `RGXX_MODEL=$(strings /mnt/vendor/bin/dmenu.bin | grep -m1 ^RG)`
-  → `DEVICE` case (rg28xx / rg34xx / cube / rg40xx default). Confirmed working on 2026
-  firmware.
+- **Device detection**: sources `h700-device.sh`, which scrapes
+  `RGXX_MODEL` from stock `dmenu.bin` and exports exact `DEVICE` SKU tokens
+  (`rg28xx`, `rg34xx`, `rg34xxsp`, `rgsp`, `rg35xxplus`, `rg35xxh`, `rg35xxsp`,
+  `rg35xxpro`, `rg40xxv`, `rg40xxh`, `rgcubexx`; unknown/empty → `rg35xxplus`).
+  `RGXX_MODEL` is scrape/display only; behaviour keys on `DEVICE`.
 - `LD_LIBRARY_PATH=$SYSTEM_PATH/lib:...` — our SDL2 first.
 - Env for the graphics/audio/input stack: `SDL_VIDEODRIVER=mali`,
   `SDL_AUDIODRIVER=alsa`, `SDL_JOYSTICK_DISABLE_UDEV=1`, and `SDL_ROTATION=1` when

@@ -34,8 +34,8 @@ release planning, and per-core coverage.
 
 ## Architecture in one paragraph
 
-One `h700` platform serves rg40xx/rg34xx/rg28xx/cube (`DEVICE` env, detected at boot
-from the stock dmenu.bin binary). It builds inside the **h700-toolchain image** (same
+One `h700` platform serves every RG XX SKU via exact `DEVICE` tokens (derived at
+boot from stock `dmenu.bin`'s `RGXX_MODEL` by `h700-device.sh`). It builds inside the **h700-toolchain image** (same
 aarch64/A53 target and TG5040-derived SDK sysroot as the historical tg5040 reuse,
 forward-compatible glibc) with mali-fbdev SDL2 prebaked in the toolchain image
 (`JohnnyonFlame/SDL-malifbdev-rot`) targeting the Mali blob's fbdev EGL winsys.

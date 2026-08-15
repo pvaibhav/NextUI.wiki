@@ -9,33 +9,24 @@ Strategy, as planned and executed: **clone `workspace/tg5040/`**, keep the
 surface, repoint hardware access to the H700 paths (00), borrowing only hardware
 constants from the old rg35xxplus port (`git show 8cd78866:...`).
 
-One platform serves all devices: `DEVICE`/`RGXX_MODEL` env (set by launch.sh, see 02)
-→ `detect_device()` sets `is_rg28xx / is_rg34xx / is_rgsp / is_cube` globals that drive
-resolution and the bootlogo preview rotation (panel rotation itself is handled
-entirely by the SDL driver via `SDL_ROTATION=1`; nothing app-side rotates — 04),
-plus `dev_has_lstick / dev_has_rstick` capability flags
-that drive stick availability — the tg5040 `is_brick` pattern.
+One platform serves all devices: `h700-device.sh` scrapes stock `RGXX_MODEL` and
+exports exact `DEVICE` SKU tokens (see 02). `detect_device()` keys only on `DEVICE`
+and sets `panel_w` / `panel_h` (app framebuffer size) plus stick/LED capability
+flags. Panel rotation on RG28XX is handled entirely by the SDL driver via
+`SDL_ROTATION=1` (`needs_portrait_sdl`); nothing app-side rotates — 04.
 
-Analog stick matrix (verified against Retro Catalog/Anbernic specs 2026-07, RG40XXV
-and RG34XXSP confirmed on hardware; every stick present clicks, so L3 ⇔ left stick,
-R3 ⇔ right):
+Analog stick / LED matrix (DEVICE contract):
 
-| Device | Sticks | Detection key |
+| `$DEVICE` | Sticks | RGB LEDs |
 |---|---|---|
-| RG28XX, RG34XX, RG35XX Plus/2024/SP | none | `RG28xx` / `RG34xx` exact; `RG35xx` prefix default |
-| RG SP | none | `RGSP` exact |
-| RG35XX H, RG35XX Pro | dual | `RG35xx` prefix + exact `H` / `Pro*` suffix |
-| RG34XXSP | dual | `RG34xxSP` exact |
-| RG40XX H, RG CubeXX | dual | `RG40xxH`, `RGcube*` / `DEVICE=cube` |
-| RG40XX V | left only | `RG40xxV` exact |
-| Unrecognized / missing model | none | conservative default — sticks stay off until a known match |
+| `rg28xx`, `rg34xx`, `rgsp`, `rg35xxplus`, `rg35xxsp` | none | no |
+| `rg34xxsp`, `rg35xxh`, `rg35xxpro` | dual | no |
+| `rg40xxv` | left only | 1 bank |
+| `rg40xxh`, `rgcubexx` | dual | 2 banks |
 
-Unknown `RG35xx` variants and any other unrecognized model stay stickless. That is
-deliberate: `DEVICE=rg40xx` alone (launch.sh fallback without a usable
-`RGXX_MODEL`) no longer assumes dual sticks. No H700 Anbernic device has an Fn
-switch. Exact `RGXX_MODEL` strings are still unconfirmed for the RG35xx family
-(same caveat as msettings' displaycal presets). The H700 PS1 pak binds L3/R3 so
-DualShock titles can use stick clicks on models that have them.
+Unknown models map to `rg35xxplus` (640×480, no sticks, no RGB). No H700 Anbernic
+device has an Fn switch. The H700 PS1 pak binds L3/R3 so DualShock titles can use
+stick clicks on models that have them.
 
 The RG SP is stickless on device-tree evidence rather than spec sheets: its DTB has
 no `keyL3`/`keyR3` nodes, none of the analog multiplexer pins the RG34XXSP carries
@@ -50,7 +41,8 @@ left stick on RG40XXV and for both sticks on RG34XXSP.
 ## platform.h (as shipped)
 
 ```c
-extern int is_rg28xx, is_rg34xx, is_rgsp, is_cube;
+extern int panel_w, panel_h;       // app framebuffer from DEVICE
+extern int needs_portrait_sdl;     // DEVICE=rg28xx
 extern int hdmi_active;
 extern int dev_has_lstick, dev_has_rstick;
 extern int dev_has_rgb, dev_num_leds;
@@ -58,14 +50,14 @@ extern int dev_has_rgb, dev_num_leds;
 #define HDMI_WIDTH   1280
 #define HDMI_HEIGHT  720
 #define FIXED_SCALE   2
-#define FIXED_WIDTH   (hdmi_active?HDMI_WIDTH:(is_cube?720:((is_rg34xx||is_rgsp)?720:640)))
-#define FIXED_HEIGHT  (hdmi_active?HDMI_HEIGHT:(is_cube?720:480))
+#define FIXED_WIDTH   (hdmi_active?HDMI_WIDTH:panel_w)
+#define FIXED_HEIGHT  (hdmi_active?HDMI_HEIGHT:panel_h)
 #define FIXED_BPP     2
 #define SCREEN_FPS    60.0            // ⚠ assumed, never measured per panel
 #define SDCARD_PATH   "/mnt/SDCARD"   // symlink to the real TF2 mountpoint (02)
 #define MAX_LIGHTS    2               // ceiling; PLAT_getNumLeds() reports 0/1/2 per model
-#define MAIN_ROW_COUNT ((hdmi_active||is_cube)?10:6)  // cube was under-filled at 8
-#define PADDING        ((hdmi_active||is_cube)?5:10)  // 480p keeps standard 10-unit gaps
+#define MAIN_ROW_COUNT ((hdmi_active||panel_h>=720)?10:6)
+#define PADDING        ((hdmi_active||panel_h>=720)?5:10)
 ```
 
 ## Input — dual path, evdev primary (deviation from plan)
@@ -114,7 +106,7 @@ Verified mappings (also recorded in 00):
   CODE_L3/R3, JOY_L3/R3, and AXIS_LX/LY/RX/RY to NA where the stick is absent, so
   the Input pak and shared input code adapt without platform-independent changes.
   (Previously CODE_L3/R3 were unconditional, so the Input pak drew L3/R3 pills on
-  every device, and `is_rg34xx` wrongly stripped L3/R3 from the RG34XXSP.)
+  every device.)
 - SDL indices (secondary path): A=0 B=1 Y=2 X=3 L1=4 R1=5 SELECT=6 START=7 MENU=8,
   L3=9 L2=10 R2=11 R3=12, MINUS=15 PLUS=16; axes LX=0 LY=1 RX=2 RY=3.
 
