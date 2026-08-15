@@ -2,9 +2,9 @@
 
 This is the H700 power-management knowledge base: platform behavior, implementation
 decisions, incident analysis, and diagnostic leads. The current test evidence and
-device results are in [08-testing-status](H700-port:-08-Testing-status#power-sleep-and-battery);
+device results are in [08-testing-status](H700-port-08-Testing-status#power-sleep-and-battery);
 stage requirements and accepted product behavior are in
-[09-roadmap](H700-port:-09-Roadmap).
+[09-roadmap](H700-port-09-Roadmap).
 
 ## Sleep/wake incident and resolution (2026-07-09)
 
@@ -38,7 +38,7 @@ The former "#1 open defect" turned out to be four separate bugs, all found and f
 
 Physical evidence for the resolved paths—including repeated cycles, autosleep,
 in-game resume, lid handling, and state restoration—is recorded in POWER-01 through
-POWER-04 of the [test report](H700-port:-08-Testing-status#power-sleep-and-battery). The
+POWER-04 of the [test report](H700-port-08-Testing-status#power-sleep-and-battery). The
 implementation leaves long-press power-off unchanged.
 
 Stockmod/logind interference was ruled out: `HandlePowerKey=ignore` is in place (our
@@ -103,7 +103,7 @@ The intended software behavior is to ignore power while the lid is closed, and
 `PLAT_shouldWake()` has that gate. Hardware: POWER can still wake **light** sleep
 while the lid is closed. In **deep** sleep, if POWER briefly wakes the unit and the
 lid is still closed, the unit returns to sleep. Its lifecycle disposition is in the
-[roadmap](H700-port:-09-Roadmap#accepted-behavior-and-non-gates).
+[roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates).
 
 ## Battery
 
@@ -121,10 +121,10 @@ lid is still closed, the unit returns to sleep. Its lifecycle disposition is in 
   shared `PWR_waitForWake()` behavior: the charging check deliberately skips
   `PWR_deepSleep()` and checks again a minute later. It is a shared product behavior,
   not a failed suspend attempt or an H700-specific override; see POWER-04 and the
-  [roadmap](H700-port:-09-Roadmap#accepted-behavior-and-non-gates).
+  [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates).
 - Richer metrics (`time_to_empty_now`, `voltage_now`, `temp`, `charge_counter`) are
   available for future batmon extensions; not wired.
-- Standby drain: [POWER-06](H700-port:-08-Testing-status#power-sleep-and-battery) completed —
+- Standby drain: [POWER-06](H700-port-08-Testing-status#power-sleep-and-battery) completed —
   sleep-drain work verified against stock OS on RG34XXSP (supersedes the earlier
   coarse 40%→33% / 8.5 h capacity-only observation from before Super Standby).
 

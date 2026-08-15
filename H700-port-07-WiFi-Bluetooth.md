@@ -2,9 +2,9 @@
 
 This is the H700 connectivity knowledge base: stock integration, service ownership,
 design rationale, and diagnostics. Current test evidence and device results live in
-[08-testing-status](H700-port:-08-Testing-status#network-and-online-features) (with
-Bluetooth audio under [Audio](H700-port:-08-Testing-status#audio)); lifecycle decisions live
-in [09-roadmap](H700-port:-09-Roadmap).
+[08-testing-status](H700-port-08-Testing-status#network-and-online-features) (with
+Bluetooth audio under [Audio](H700-port-08-Testing-status#audio)); lifecycle decisions live
+in [09-roadmap](H700-port-09-Roadmap).
 
 ## Hardware / stock OS (verified — details in 00)
 
@@ -21,7 +21,7 @@ in [09-roadmap](H700-port:-09-Roadmap).
 The plan's option 1 shipped as designed: `generic_wifi.c` remains unchanged and
 NextUI owns the supplicant. Evidence for scan/connect/forget, resume recovery, and
 NTP synchronization is recorded in NET-01 and NET-02 of the
-[test report](H700-port:-08-Testing-status#network-and-online-features).
+[test report](H700-port-08-Testing-status#network-and-online-features).
 
 `skeleton/SYSTEM/h700/etc/wifi/wifi_init.sh`:
 - launch.sh stops NetworkManager; wifi_init owns a wpa_supplicant instance with the
@@ -42,8 +42,8 @@ records the resulting resume behavior.
 
 RetroAchievements uses this connection path; its current evidence is NET-03. Pak Store
 and OTA are separate product scope; their recorded status and disposition are in the
-[test report](H700-port:-08-Testing-status#network-and-online-features) and
-[roadmap](H700-port:-09-Roadmap#stretch-goals-and-out-of-scope-work).
+[test report](H700-port-08-Testing-status#network-and-online-features) and
+[roadmap](H700-port-09-Roadmap#stretch-goals-and-out-of-scope-work).
 
 ## Bluetooth architecture (system BlueZ and stock A2DP)
 
@@ -73,7 +73,7 @@ and OTA are separate product scope; their recorded status and disposition are in
   audio route, and casing the buds returns audio to the internal speaker. Auto-connect
   is not assumed because nearby paired iPhone or Mac devices may take precedence. See
   AUDIO-04 for the recorded evidence and the
-  [roadmap](H700-port:-09-Roadmap#accepted-behavior-and-non-gates) for the supported path.
+  [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates) for the supported path.
 - BT controller transport: Settings discovers, pairs, trusts, connects, and exposes a
   DualSense as an SDL joystick and evdev input device; INPUT-05 records the device
   evidence.

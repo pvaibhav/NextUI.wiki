@@ -1,8 +1,8 @@
 # 03 — Platform Layer (`workspace/h700/`)
 
 Reference map for the platform API, device detection, input architecture, settings
-backend, and H700-specific tools. Evidence is indexed in [08](H700-port:-08-Testing-status)
-and release classification in [09](H700-port:-09-Roadmap).
+backend, and H700-specific tools. Evidence is indexed in [08](H700-port-08-Testing-status)
+and release classification in [09](H700-port-09-Roadmap).
 
 Strategy, as planned and executed: **clone `workspace/tg5040/`**, keep the
 `generic_video.c`/`generic_wifi.c`/`generic_bt.c` includes and the current `PLAT_*` API
@@ -224,7 +224,7 @@ some translation units.
 - ~~`poweroff_next/`, `reboot_next` (systemd poweroff/reboot work fine)~~ **Reversed.**
   That reasoning was wrong twice over: the tg5040 limbo is a PMIC latch that no
   init system can fix, and the base OS runs BusyBox init with no systemd at all.
-  Both tools are now ported — see [06](H700-port:-06-Power-sleep-battery#power-off--reboot).
+  Both tools are now ported — see [06](H700-port-06-Power-sleep-battery#power-off--reboot).
 - ~~LED animation wiring (`led_anim`), ledcontrol.elf (gated to tg50x0 in `workspace/makefile`)~~
   **Partly reversed.** `led_anim` really is TrimUI-only, but the premise that RG XX has
   no RGB LEDs was wrong — RG40XX H/V and RG CubeXX drive theirs from an MCU over UART5

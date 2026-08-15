@@ -1,9 +1,9 @@
 # 10 — Core & Game Compatibility Matrix
 
 This is the system-by-system H700 compatibility ledger and the detailed evidence
-behind the games and performance rows in [08-testing-status](H700-port:-08-Testing-status#games-and-performance).
+behind the games and performance rows in [08-testing-status](H700-port-08-Testing-status#games-and-performance).
 It records test coverage, reproducible issues, and device-specific differences;
-[09-roadmap](H700-port:-09-Roadmap) decides lifecycle requirements. The first pass is on
+[09-roadmap](H700-port-09-Roadmap) decides lifecycle requirements. The first pass is on
 RG34XXSP (720×480); add RG40XXV and other RG XX results where behavior differs.
 
 The existing results predate the full protocol below. A green initial result means

@@ -1,8 +1,8 @@
 # 05 — Audio
 
 This chapter records the H700 audio architecture, decisions, and diagnostic evidence.
-The maintained test report is [08 — Testing status](H700-port:-08-Testing-status); release
-criteria and deferred work are in [09 — Roadmap](H700-port:-09-Roadmap).
+The maintained test report is [08 — Testing status](H700-port-08-Testing-status); release
+criteria and deferred work are in [09 — Roadmap](H700-port-09-Roadmap).
 
 ## Playback architecture
 

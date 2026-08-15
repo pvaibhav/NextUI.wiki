@@ -1,7 +1,7 @@
 # 00 — Device & OS Facts
 
 Ground truth and probe notebook for the H700 platform. Current pass/fail results live
-in [08](H700-port:-08-Testing-status); release decisions live in [09](H700-port:-09-Roadmap).
+in [08](H700-port-08-Testing-status); release decisions live in [09](H700-port-09-Roadmap).
 Everything here was verified live on hardware
 over SSH (probed 2026-07-08, corrections folded in from the implementation/review
 cycle through 2026-07-10) or recovered from git history. Re-run the probes after any

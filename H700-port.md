@@ -1,13 +1,13 @@
 # NextUI → Allwinner H700 (Anbernic RG XX) Port
 
-Developer documentation for the H700 platform — internals, decisions, and test evidence for people working on NextUI itself. For installing and using NextUI on a handheld, see [NextUI for Anbernic H700 handhelds](NextUI-for-Anbernic-H700-handhelds).
+Developer documentation for the H700 platform — internals, decisions, and test evidence for people working on NextUI itself. For installing and using NextUI on a handheld, see [NextUI for Anbernic H700 handhelds](NextUI-for-Anbernic-H700-handhelds). For community Paks, see [Porting NextUI Paks to H700](Porting-NextUI-Paks-to-H700).
 
 **Goal:** NextUI on the Anbernic RG XX line (Allwinner H700) with feature parity with
 the TrimUI Brick (tg5040) — displaycal, WiFi/BT, first-class sleep — installed *on top
 of the stock Anbernic OS*, no reflash, fully reversible.
 
 **Lifecycle:** `h700-rc8` is golden master — the build intended for the upstream merge
-PR. See [09](H700-port:-09-Roadmap) for stage gates and [08](H700-port:-08-Testing-status) for
+PR. See [09](H700-port-09-Roadmap) for stage gates and [08](H700-port-08-Testing-status) for
 current evidence.
 
 This section is the H700 maintainer knowledge base. Documents 00–07 record durable
@@ -20,17 +20,17 @@ release planning, and per-core coverage.
 
 | Doc | Role | Contents |
 |---|---|---|
-| [00-device-facts](H700-port:-00-Device-facts) | Knowledge base | Probed hardware/OS facts, sysfs/ioctl/evdev reference, stock boot chain, known unknowns |
-| [01-toolchain-and-build](H700-port:-01-Toolchain-and-build) | Knowledge base | dedicated h700-toolchain image, in-tree SDL2, dependency policy, and cross-toolchain lessons |
-| [02-boot-and-installer](H700-port:-02-Boot-and-installer) | Knowledge base | `dmenu.bin` hijack, storage/write policy, boot shim, installer, and launcher responsibilities |
-| [03-platform-layer](H700-port:-03-Platform-layer) | Knowledge base | Platform API map, device detection, evdev/SDL input split, libmsettings, keymon, and cores |
-| [04-video-display](H700-port:-04-Video-display) | Knowledge base | Mali/fbdev architecture, geometry, rotation and HDMI decision records, DisplayCal, graphics incidents |
-| [05-audio](H700-port:-05-Audio) | Knowledge base | ALSA architecture, symbol-versioning incident, routing, Bluetooth audio, and sample-rate constraints |
-| [06-power-sleep-battery](H700-port:-06-Power-sleep-battery) | Knowledge base | Sleep architecture/postmortem, lid semantics, charging behavior, battery facts, and governors |
-| [07-wifi-bluetooth](H700-port:-07-WiFi-Bluetooth) | Knowledge base | Stock components, NextUI ownership boundaries, lifecycle scripts, and diagnostics |
-| [08-testing-status](H700-port:-08-Testing-status) | Test ledger | Stable test IDs, current results, evidence devices, and model-specific details |
-| [09-roadmap](H700-port:-09-Roadmap) | Release policy | Alpha 1/2/3, Beta, RC, and Release gates; deferrals, future work, enhancements, and stretch goals |
-| [10-core-game-matrix](H700-port:-10-Core-game-matrix) | Test ledger | Per-system/core/game evidence and emulator defects underlying the GAME test rows |
+| [00-device-facts](H700-port-00-Device-facts) | Knowledge base | Probed hardware/OS facts, sysfs/ioctl/evdev reference, stock boot chain, known unknowns |
+| [01-toolchain-and-build](H700-port-01-Toolchain-and-build) | Knowledge base | dedicated h700-toolchain image, in-tree SDL2, dependency policy, and cross-toolchain lessons |
+| [02-boot-and-installer](H700-port-02-Boot-and-installer) | Knowledge base | `dmenu.bin` hijack, storage/write policy, boot shim, installer, and launcher responsibilities |
+| [03-platform-layer](H700-port-03-Platform-layer) | Knowledge base | Platform API map, device detection, evdev/SDL input split, libmsettings, keymon, and cores |
+| [04-video-display](H700-port-04-Video-display) | Knowledge base | Mali/fbdev architecture, geometry, rotation and HDMI decision records, DisplayCal, graphics incidents |
+| [05-audio](H700-port-05-Audio) | Knowledge base | ALSA architecture, symbol-versioning incident, routing, Bluetooth audio, and sample-rate constraints |
+| [06-power-sleep-battery](H700-port-06-Power-sleep-battery) | Knowledge base | Sleep architecture/postmortem, lid semantics, charging behavior, battery facts, and governors |
+| [07-wifi-bluetooth](H700-port-07-WiFi-Bluetooth) | Knowledge base | Stock components, NextUI ownership boundaries, lifecycle scripts, and diagnostics |
+| [08-testing-status](H700-port-08-Testing-status) | Test ledger | Stable test IDs, current results, evidence devices, and model-specific details |
+| [09-roadmap](H700-port-09-Roadmap) | Release policy | Alpha 1/2/3, Beta, RC, and Release gates; deferrals, future work, enhancements, and stretch goals |
+| [10-core-game-matrix](H700-port-10-Core-game-matrix) | Test ledger | Per-system/core/game evidence and emulator defects underlying the GAME test rows |
 
 ## Architecture in one paragraph
 

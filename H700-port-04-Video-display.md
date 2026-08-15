@@ -2,8 +2,8 @@
 
 This chapter records the H700 display stack, the decisions behind it, and the
 hardware evidence that established those decisions. The current test results and
-per-device coverage live in [08 — Testing status](H700-port:-08-Testing-status); release
-criteria and deferrals live in [09 — Roadmap](H700-port:-09-Roadmap).
+per-device coverage live in [08 — Testing status](H700-port-08-Testing-status); release
+criteria and deferrals live in [09 — Roadmap](H700-port-09-Roadmap).
 
 ## Rendering architecture
 

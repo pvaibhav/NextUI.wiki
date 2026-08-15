@@ -3,12 +3,12 @@
 This document is the canonical H700 test report. It records what was tested, the
 result, and the device that supplied the evidence. It does not decide whether a test
 blocks Alpha, Beta, RC, or Release; those decisions live in
-[09-roadmap](H700-port:-09-Roadmap). Detailed per-core coverage lives in
-[10-core-game-matrix](H700-port:-10-Core-game-matrix).
+[09-roadmap](H700-port-09-Roadmap). Detailed per-core coverage lives in
+[10-core-game-matrix](H700-port-10-Core-game-matrix).
 
 Results recorded through 2026-08-09. Artifact lineage: Alpha → `h700-beta1` →
 `h700-rc1`…`h700-rc8`. **`h700-rc8` is GM** (rebuild on the NextUI v6.14.0 commit to
-keep RetroAchievements working; see [09](H700-port:-09-Roadmap#current-position)).
+keep RetroAchievements working; see [09](H700-port-09-Roadmap#current-position)).
 
 ## Status and evidence rules
 
@@ -113,7 +113,7 @@ limit on support.
 
 ## Games and performance
 
-See [10-core-game-matrix](H700-port:-10-Core-game-matrix) for the game-by-game ledger.
+See [10-core-game-matrix](H700-port-10-Core-game-matrix) for the game-by-game ledger.
 
 | ID | Test | Status | Evidence/device | Result and notes |
 |---|---|---|---|---|
@@ -122,7 +122,7 @@ See [10-core-game-matrix](H700-port:-10-Core-game-matrix) for the game-by-game l
 | GAME-03 | MD/PicoDrive launch, gameplay, and Auto CPU | ✅ | RG34XXSP | Former slowdown near 480 MHz is fixed |
 | GAME-04 | PS1/PCSX-ReARMed launch and performance | ✅ | RG40XXV, RG34XXSP | Clean core rebuild fixed the stale/corrupted packaged artifact |
 | GAME-05 | FBNeo happy path and missing-BIOS error path | ⚠️ | RG34XXSP | With required BIOS, launch/play pass. Without BIOS, the upstream core stops polling frontend input and MinArch cannot open menu/exit |
-| GAME-06 | Remaining EXTRAS core smoke | ⚠️ | RG34XXSP (maintainer) | Maintainer-tested Pass: A2600, mGBA, SMS, and Pico-8 (Fake-08). Remaining long-tail systems in [10](H700-port:-10-Core-game-matrix) are untested by the maintainer; other users may have exercised them — no specific bug reports so far. Known incomplete coverage, not a merge blocker |
+| GAME-06 | Remaining EXTRAS core smoke | ⚠️ | RG34XXSP (maintainer) | Maintainer-tested Pass: A2600, mGBA, SMS, and Pico-8 (Fake-08). Remaining long-tail systems in [10](H700-port-10-Core-game-matrix) are untested by the maintainer; other users may have exercised them — no specific bug reports so far. Known incomplete coverage, not a merge blocker |
 | PERF-01 | GBA/SNES full speed with vsync | ✅ | RG40XXV, tested RG34XXSP games | Full speed with no observed audio underruns |
 | PERF-02 | Frame pacing, tearing, and input latency | ✅ | RG40XXV | No visible issue during gameplay; result is observational, not instrumented |
 | PERF-03 | Manual CPU governor changes during play | ✅ | RG34XXSP | Powersave/performance changes do not stutter audio |

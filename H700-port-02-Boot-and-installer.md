@@ -1,8 +1,8 @@
 # 02 — Boot Hijack, Installer & SD Layout
 
 Reference for the stock boot chain, takeover mechanism, storage policy, installer,
-and runtime launcher. Current tests live in [08](H700-port:-08-Testing-status); lifecycle
-gates live in [09](H700-port:-09-Roadmap).
+and runtime launcher. Current tests live in [08](H700-port-08-Testing-status); lifecycle
+gates live in [09](H700-port-09-Roadmap).
 
 ## How NextUI takes over the stock OS (no reflash, fully reversible)
 

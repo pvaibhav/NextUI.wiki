@@ -1,8 +1,8 @@
 # 01 — Toolchain & Build System
 
 Build architecture, dependency decisions, and cross-toolchain lessons. Test results
-live in [08](H700-port:-08-Testing-status); promotion requirements live in
-[09](H700-port:-09-Roadmap).
+live in [08](H700-port-08-Testing-status); promotion requirements live in
+[09](H700-port-09-Roadmap).
 
 ## How the h700 build works
 
