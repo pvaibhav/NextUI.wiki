@@ -1,8 +1,8 @@
 ## What is it?
 
-This is NextUI for Anbernic RG XX devices (rc4 was not released publicly). It is based on NextUI 6.14.0.
+This is NextUI for Anbernic RG XX devices. It is based on NextUI 6.14.0. rc4 was not released publicly.
 
-**NOTE: This port is not official yet** - please file bug reports only on this GitHub repo, or in the #h700-stuff channel on Discord.
+**NOTE: This port is not official yet** - report bugs only in this GitHub repo or in the #h700-stuff channel on Discord.
 
 ## Which devices are supported?
 
@@ -20,46 +20,46 @@ This is NextUI for Anbernic RG XX devices (rc4 was not released publicly). It is
 
 The original RG35XX is *not* supported.
 
-TrimUI Brick, Brick Pro, Smart Pro and Smart Pro S are also supported. You can swap your NextUI card between all supported devices.
+TrimUI Brick, Brick Pro, Smart Pro and Smart Pro S are also supported. You can move your NextUI card between any supported devices.
 
 ## How to install fresh?
 
 You need:
 
 - one of the above devices.
-- the Anbernic stock OS that came with your handheld or [StockMod OS](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/releases/tag/20260605) already working from your 1st SD card slot.
+- the Anbernic stock OS that came with your handheld or [StockMod OS](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/releases/tag/20260605), already running from your 1st SD card slot.
 - a second SD card for NextUI and your games
 
-You can also use [BaseOS](https://github.com/pvaibhav/BaseOS/releases/tag/v1.1.0) - a drop-in minimal replacement for the stock OS that boots up ultrafast (under 7 seconds) and supports all features. Disclaimer: BaseOS is **not** associated with NextUI and it is optional to use.
+You can also use [BaseOS](https://github.com/pvaibhav/BaseOS/releases/tag/v1.1.0). It is a minimal, direct replacement for the stock OS. It boots in under 7 seconds and supports all features. BaseOS is **not** associated with NextUI. You do not have to use it.
 
 ### Steps:
 
-1. Download and unzip the contents of the zip file to an empty SD card formatted as FAT32 or exFAT using the MBR partitioning scheme. This is your Next UI card.
-2. If you want, you can also copy your games and bios to the `Roms/ `and `Bios/` folder now.
+1. Use an empty SD card formatted as FAT32 or exFAT, with MBR partitions. Download the zip file and unzip its contents onto this card. This is your Next UI card.
+2. If you want, copy your games and bios to the `Roms/ `and `Bios/` folders now.
 
 It should look like this:
 <img width="370" height="423" alt="image" src="https://github.com/user-attachments/assets/a92d7de1-7276-45ed-8193-214622a16fdd" />
 
 If you're using BaseOS, skip to step 4.
-If you're using stock or stock mod OS, you need to do one extra step:
+If you're using stock or stock mod OS, do this extra step:
 
-3. You will see an `h700/` folder and a file `dmenu.bin` inside it. Copy just this file to the root of the `NONAME` or `Roms` partition of your Stock OS card (*not* inside the `Roms` folder!). 
+3. Open the `h700/` folder and find `dmenu.bin`. Copy only this file to the root of the `NONAME` or `Roms` partition on your Stock OS card (*not* inside the `Roms` folder!).
 
 <img width="489" height="330" alt="SCR-20260709-tjae" src="https://github.com/user-attachments/assets/457e0847-554b-4bcc-985e-06c6c1a88f0a" />
 
-**IMPORTANT:** make sure you are NOT using "MU style" theme -- change your theme to "old style" (default). Otherwise, NextUI will not start.
+**IMPORTANT:** change your theme to "old style" (default). Do NOT use "MU style", or NextUI will not start.
 
-4. Insert the stock OS (or BaseOS) card in your 1st SD card slot, and the Next UI card in the 2nd SD card slot, then power on your handheld.
+4. Put the stock OS (or BaseOS) card in your 1st SD card slot. Put the Next UI card in the 2nd SD card slot. Then turn on your handheld.
 
-NextUI should start installing and then boot up.
+NextUI should install and then start.
 
-If you already copied your games, they'll show up. If not, power off your device, take the NextUI card out and copy your games. Then plug it in again, reboot your device and enjoy.
+If you already copied your games, they'll appear. If not, turn off your device. Take out the NextUI card and copy your games onto it. Put the card back in and restart your device to play.
 
 ## How to update?
 
-Unzip the contents of the `NextUI-xxx-h700-rcX-all.zip` file to your NextUI card. Overwrite (/merge) the existing files.
+Unzip the contents of `NextUI-xxx-h700-rcX-all.zip` onto your NextUI card. Overwrite (/merge) the files already there.
 
-If you like the terminal you can do:
+You can also use this terminal command:
 
 `unzip -o <drop the NextUI release zip here> -d <drop your SD card here>`
 
@@ -70,8 +70,8 @@ Everything works, except:
 * No Pak Store
 * No Updater
 
-Yes, these will be added for final release.
+These will be added for the final release.
 
 ## Bug reports
 
-You can either come to [NextUI discord](https://discord.gg/HKd7wqZk3h) in the [h700-stuff channel](https://discord.com/channels/1347893601337737338/1524774502033002526), or create GitHub issues (preferred for repeatable bugs that specific to NextUI on Anbernic). I am a hobbyist doing this in my free time so support is not guaranteed. However, it would be helpful to receive bug reports on what works and what doesn't.
+Report bugs on [NextUI discord](https://discord.gg/HKd7wqZk3h) in the [h700-stuff channel](https://discord.com/channels/1347893601337737338/1524774502033002526), or open a GitHub issue. GitHub issues are preferred for bugs you can repeat that are specific to NextUI on Anbernic. I do this as a hobby in my free time, so I cannot promise support. Reports about what works and what doesn't are helpful.

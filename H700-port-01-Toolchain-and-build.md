@@ -1,21 +1,21 @@
 # 01 — Toolchain & Build System
 
-Build architecture, dependency decisions, and cross-toolchain lessons. Test results
-live in [08](H700-port-08-Testing-status); promotion requirements live in
+How the build works, why dependencies were chosen, and lessons from cross-building. Test results
+are in [08](H700-port-08-Testing-status); requirements for promotion are in
 [09](H700-port-09-Roadmap).
 
 ## How the h700 build works
 
-The CI-supported single-platform staging sequence is `make setup` followed by
+To stage one platform with CI support, run `make setup` followed by
 `make h700`. (`make all` builds every configured platform; adding `PLATFORM=h700`
-does not narrow it.) H700 builds inside the dedicated
-**`ghcr.io/loveretro/h700-toolchain`** image (`LoveRetro/h700-toolchain`). Same arch
-(aarch64/cortex-a53), same `-mcpu=cortex-a53` tuning, and the image's glibc (2.33,
+does not narrow it.) H700 builds in its own
+**`ghcr.io/loveretro/h700-toolchain`** image (`LoveRetro/h700-toolchain`). It uses the same architecture
+(aarch64/cortex-a53) and `-mcpu=cortex-a53` tuning. The image's glibc (2.33,
 via the TG5040 SDK sysroot) is older than the target's (Ubuntu 22.04, glibc 2.35) —
-forward-compatible by construction. This was empirically validated early in the port
+so builds work with the newer version. Early tests of the port confirmed this
 (a cross-built displaycal.elf ran unmodified on RG40XXV stockmod and an RG34XXSP
-running Knulli) and has held up in production. The image is a sibling of
-`tg5040-toolchain` (same GCC 8.3 + SDK recipe) with its own GHCR lifecycle so H700
+running Knulli). It has kept working in production. The image is related to
+`tg5040-toolchain` and uses the same GCC 8.3 + SDK recipe. It is managed separately in GHCR. H700
 no longer shares the tg5040 container tag.
 
 Integration points:
@@ -33,18 +33,17 @@ Integration points:
 
 ### Never pass the platform as a `make` argument to the guest build
 
-See the note above the `build` target in `makefile.toolchain`. A command-line variable is
-recorded in `MAKEOVERRIDES` and overrides same-named assignments in *every* recursive
-make, including the `PLATFORM = libretro` that picodrive and pcsx_rearmed set in their
-picoarch-derived build system. Their libretro frontend objects then never reach `OBJS`,
-and because the link uses `-flto`, a version script that keeps only `retro_*` global,
-and `--gc-sections`, nothing is reachable: the linker emits a ~10KB stub that segfaults
-as soon as minarch resolves `retro_init`. Upstream is unaffected — it invokes a bare
-`make` in the container and lets `UNION_PLATFORM` flow through the environment, where a
-makefile assignment still wins. The h700 branch introduced the command-line form in
-`d4fc5b51`, which broke picodrive (worked around per-core in `04a1d62d`) and shipped a
+See the note above the `build` target in `makefile.toolchain`. make records command-line variables in `MAKEOVERRIDES`.
+They override assignments with the same name in *every* recursive make. This includes `PLATFORM = libretro`, which picodrive and pcsx_rearmed set in their
+picoarch-derived build system. Their libretro frontend objects are then never added to `OBJS`.
+The link uses `-flto`, a version script that keeps only `retro_*` global,
+and `--gc-sections`. This leaves nothing reachable. The linker creates a ~10KB stub that segfaults
+as soon as minarch resolves `retro_init`. Upstream is unaffected. It runs a plain
+`make` in the container and passes `UNION_PLATFORM` through the environment. There, a
+makefile assignment still takes priority. The h700 branch added the command-line form in
+`d4fc5b51`. It broke picodrive (worked around per-core in `04a1d62d`). It also shipped a
 stub PS1 core for h700, tg5040, and tg5050 in the 20260720 and 20260724 builds
-([#19](https://github.com/pvaibhav/NextUI/issues/19)). The guest invocations now match
+([#19](https://github.com/pvaibhav/NextUI/issues/19)). The guest commands now match
 upstream and the per-core workarounds are gone.
 
 A stub core is silent — it links, installs, and only fails when minarch resolves
@@ -62,37 +61,37 @@ On tg5040 the stock OS supplies runtime SDL2; on H700 we ship our own. The
 SDK `SDL2_image`/`ttf`, tinyalsa, libpng12) into `other/sdl2/output` for packaging.
 `makefile.env` still prefers `PREFIX_LOCAL` for includes/libs/pkg-config.
 
-Configure highlights (see `h700-toolchain/support/build-sdl2.sh`):
+Main configure settings (see `h700-toolchain/support/build-sdl2.sh`):
 
 - `--enable-video-mali --enable-video-opengles`, x11/wayland/kmsdrm disabled.
   The build **asserts `#define SDL_VIDEO_DRIVER_MALI 1` in the generated
-  `SDL_config.h`** right after configure — a silent fallback to the dummy driver
-  produces a black screen much later, so fail fast here.
+  `SDL_config.h`** right after configure — falling back silently to the dummy driver
+  causes a black screen much later. Stop the build here instead.
 - `--enable-alsa --enable-alsa-shared` — ALSA loaded via **dlopen at runtime**, not
-  direct-linked. This is load-bearing, not an optimization (see pitfall #1 below).
+  direct-linked. This is required for correct audio (see pitfall #1 below).
 - `--enable-loadso --enable-filesystem` — loadso is required for GL context creation
   and for alsa-shared/image-shared dlopen to work at all. (An early draft disabled
   both; don't.)
 - No udev (`SDL_JOYSTICK_DISABLE_UDEV=1` is also exported at runtime — see 03).
 - **`support/sdl2-h700.patch`** (in h700-toolchain) restores joystick classification
-  via `BTN_GAMEPAD` / `BTN_JOYSTICK` (the fork's Batocera patches removed heuristics
-  in favor of udev).
+  through `BTN_GAMEPAD` / `BTN_JOYSTICK` (the fork's Batocera patches replaced these checks
+  with udev).
 
 ### Runtime library bundling (`platform/makefile.copy`)
-Bundle into `.system/h700/lib` only what the stock OS lacks or can't be trusted for:
+Bundle into `.system/h700/lib` only what is missing or unreliable in the stock OS:
 `libSDL2*` (our custom build + matching SDL2_image/ttf), `libtinyalsa.so*`,
 `libpng12.so*` (see pitfall #2). **Deliberately not bundled:** `libasound`
 (dlopened from the device — bundling the SDK's copy caused the audio bug) and
-`libUMP` (doesn't exist on Mali-G31 systems; an early build bundled it by cargo-cult).
-Rule of thumb: `ldd` every shipped .elf against a clean stock rootfs; bundle exactly
-the misses, nothing more.
+`libUMP` (doesn't exist on Mali-G31 systems; an early build copied this choice without checking).
+Rule of thumb: `ldd` every shipped .elf against a clean stock rootfs; bundle only
+the missing libraries.
 
 The stock Anbernic OS also lacks the `curl` CLI used by NextUI's RetroAchievements
-HTTP layer. The H700 build therefore builds pinned curl 8.21.0 with pinned OpenSSL
-3.5.7 and musl 1.2.6 as a static aarch64 binary, verifies all source checksums and the
-final linkage, and stages it at `.system/h700/bin/curl`. Using musl avoids static
+HTTP layer. The H700 build therefore uses fixed versions: curl 8.21.0, OpenSSL
+3.5.7, and musl 1.2.6. It builds a static aarch64 binary, checks all source checksums and the
+final linkage, and places it at `.system/h700/bin/curl`. Using musl avoids static
 glibc's runtime dependency on matching NSS modules for DNS. A private CA bundle is
-staged at `.system/h700/etc/ssl/certs/ca-certificates.crt`; `launch.sh` sets
+placed at `.system/h700/etc/ssl/certs/ca-certificates.crt`; `launch.sh` sets
 `CURL_CA_BUNDLE` to that path. Since NextUI's bin directory is first on `PATH`, this
 works on stock OS without installing or replacing anything on TF1.
 
@@ -104,30 +103,30 @@ libraries or missing gio/glib linkage.
 ### Updater detection (multi-platform SD cards)
 `skeleton/BOOT/common/updater` detects H700 via `grep -q sun50iw9
 /proc/device-tree/model` **before** the `*"0xd03"*` cpuinfo case — H700's cpuinfo is
-indistinguishable from other A53 platforms. On Anbernic the normal boot path doesn't go
+not enough to tell it apart from other A53 platforms. On Anbernic the normal boot path doesn't go
 through `updater` (our dmenu.bin calls `.tmp_update/h700.sh` directly), but correct
-detection prevents mis-flash if a multi-platform card moves between devices.
+detection prevents flashing the wrong platform if a multi-platform card moves between devices.
 
 ## Sysroot-mismatch pitfalls (lessons for future platform ports)
 
 H700 originally built inside the tg5040 image and still uses that SDK as the
-h700-toolchain sysroot. Cross-building against a *sibling platform's* rootfs works,
-but every failure below came from exactly that gap. Check these first on any
+h700-toolchain sysroot. Cross-building with a *sibling platform's* rootfs works.
+But differences between the platforms caused every failure below. Check these first on any
 future stock-OS port:
 
 1. **libasound symbol versioning → glitchy audio.** The tg5040 SDK's libasound has no
-   symbol versioning. Direct-linking SDL against it made the dynamic linker resolve the
+   symbol versioning. SDL linked directly against it. At runtime, the dynamic linker chose the
    *unversioned* legacy `ALSA_0.9` `snd_pcm_hw_params_set_*` symbols from the device's
-   (versioned) libasound at runtime. Those have value semantics instead of
-   pointer-in/out — `set_rate_near` silently clamped the codec to 192 kHz while SDL
-   believed 32.768 kHz → sliced, glitchy audio that *almost* worked. Fix:
+   (versioned) libasound. These pass values instead of
+   pointer-in/out arguments. As a result, `set_rate_near` silently clamped the codec to 192 kHz while SDL
+   believed it was 32.768 kHz. This caused sliced, glitchy audio that *almost* worked. Fix:
    `--enable-alsa-shared` (dlopen; dlsym always picks the default/current symbol
-   version). General lesson: **for libraries that exist on the target, prefer dlopen
+   version). Lesson: **for libraries that exist on the target, prefer dlopen
    over cross-linking whenever the SDK's copy may differ in symbol versioning.**
 2. **dlopen'd deps have their own arch requirements.** SDL2_image dlopens
    `libpng12.so.0`. The stock H700 OS only has a *32-bit* copy (under
    `/mnt/vendor/lib`); dlopen fails silently → no PNG loading. We bundle the
-   toolchain's 64-bit `libpng12.so.0`. Lesson: audit not just `ldd` output but the
+   toolchain's 64-bit `libpng12.so.0`. Lesson: check not just `ldd` output but the
    *dlopen list* of every shipped library (`strings *.so | grep '\.so'`).
 3. **pkg-config lies across rootfs boundaries.** The tg5040 SDK's `glesv2.pc` links
    libUMP (a Utgard-GPU-era dependency that doesn't exist on Mali-G31/bifrost
@@ -137,27 +136,27 @@ future stock-OS port:
    dropped libretro glue objects. The h700 cores makefile disables LTO / filters
    linker-plugin flags for affected cores, and pins `override PLATFORM := libretro`
    for reproducible clean rebuilds.
-5. **Target shell ≠ build assumptions.** Stock `/bin/sh` is **dash**. The bashism `&>`
-   (used throughout the tg5040 pak scripts we cloned) parses under dash as
-   "background the command and truncate a file named by the next word" — launch
-   scripts exited instantly and games bounced back to menu. All h700 pak scripts use
+5. **Target shell ≠ build assumptions.** Stock `/bin/sh` is **dash**. The bash-only syntax `&>`
+   was used throughout the tg5040 pak scripts we copied. dash reads it as
+   "background the command and truncate a file named by the next word". Launch
+   scripts exited instantly, and games went straight back to the menu. All h700 pak scripts use
    POSIX `> file 2>&1`. Grep any cloned script for bashisms before shipping.
-6. **Shared-code makefile gates.** `workspace/all/minarch/makefile` gates features
-   (RetroAchievements, CHD, SRM, libsamplerate) by platform name — a new platform
-   must be added to those filter lists or minarch silently builds featureless (or not
+6. **Shared-code makefile gates.** `workspace/all/minarch/makefile` enables features
+   (RetroAchievements, CHD, SRM, libsamplerate) by platform name. Add a new platform
+   to those filter lists. Otherwise, minarch silently builds without features (or not
    at all).
 
 ## Decision: dedicated h700-toolchain (same SDK recipe for now)
 
-The port first reused `tg5040-toolchain` in-process; the **pitfalls above are solved
+The port first reused `tg5040-toolchain` within the same build process. The **pitfalls above are solved
 in NextUI** (dlopen ALSA, direct GLES link, bundled libpng12). We now use a
 **dedicated** `h700-toolchain` image/repo so H700 builds do not share the tg5040
-container lifecycle, while keeping the proven GCC 8.3 + TG5040 SDK sysroot.
+container management, while keeping the tested GCC 8.3 + TG5040 SDK sysroot.
 
 The image prebakes mali-fbdev SDL2 into `PREFIX_LOCAL` and does **not** rebuild
 BlueZ (stock H700 BlueALSA/BlueZ at runtime — see 05 and 07). Optional later:
-jammy-matched libasound in the sysroot to harden pitfall #1 further if direct
-links reappear.
+jammy-matched libasound in the sysroot to guard further against pitfall #1 if direct
+links return.
 
 ## Build outputs
 
@@ -170,7 +169,7 @@ After `make setup && make h700`, the staging tree contains:
   absent)
 - `build/SYSTEM/h700/lib/` — libmsettings.so, libbatmondb.so, libgametimedb.so, …
   plus the bundled SDL2/tinyalsa/libpng12 set above
-- `build/SYSTEM/h700/cores/*.so` — full tg5040-parity core list
+- `build/SYSTEM/h700/cores/*.so` — full core list matching tg5040
 - `build/SYSTEM/h700/shaders/` — tg5040 `.glsl` set (ES 3.0, portable)
 - `build/BOOT/common/h700.sh` (installer), `build/BASE/h700/dmenu.bin` (boot shim — see 02),
   NextCommander built via `patches/NextCommander-h700.patch`
