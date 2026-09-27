@@ -75,7 +75,10 @@ Main configure settings (see `h700-toolchain/support/build-sdl2.sh`):
 - No udev (`SDL_JOYSTICK_DISABLE_UDEV=1` is also exported at runtime — see 03).
 - **`support/sdl2-h700.patch`** (in h700-toolchain) restores joystick classification
   through `BTN_GAMEPAD` / `BTN_JOYSTICK` (the fork's Batocera patches replaced these checks
-  with udev).
+  with udev). It also gives the built-in pad the TrimUI button layout on every model
+  (see 00, Input). NextUI's h700 build stops if the image still has the older SDL. An
+  existing checkout only pulls the image once, so update it with
+  `docker pull ghcr.io/loveretro/h700-toolchain:latest`.
 
 ### Runtime library bundling (`platform/makefile.copy`)
 Bundle into `.system/h700/lib` only what is missing or unreliable in the stock OS:

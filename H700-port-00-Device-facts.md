@@ -97,15 +97,20 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
   - KEY bits: {1, 114, 115, 304–316, 354} — **no d-pad keycodes**; the d-pad is sent
     as ABS_HAT0X/Y (the old port's UP 103 / DOWN 108 / LEFT 105 / RIGHT 106 codes do
     **not** appear on current firmware)
-  - ABS bits `0x3003c` = ABS_Z, ABS_RX, ABS_RY, ABS_RZ (analog sticks; H700 scales
-    the signed values by ×32767/4096) + ABS_HAT0X/Y (d-pad)
+  - ABS bits: ABS_HAT0X/Y (d-pad) on every model. Models with sticks add ABS_Z, ABS_RX,
+    ABS_RY, ABS_RZ at −4096..4096 (RG40XXV: `0x3003c`; H700 scales the signed values by
+    ×32767/4096). The RG40XXV's single stick uses ABS_Z/ABS_RX; its ABS_RY/RZ never move.
+    Models without sticks declare only ABS_RX/RY/RZ at −1..1. They stay at 0 unless the
+    kernel's d-pad-as-stick mode (`nds_pwrkey`) is switched on, which NextUI and BaseOS
+    never do.
   - FF bits present (input-FF rumble is theoretically available; port uses `moto` sysfs instead)
-- `event2` — `dierct-keys-polled` (volume keys: PLUS 115, MINUS 114)
-- `/dev/input/js0` exists. The in-tree SDL patch restores no-udev classification of
-  the built-in pad, but the H700 platform deliberately does not use it as an SDL joystick:
-  raw evdev already sends those events, and SDL's built-in ordering does not match
-  the external-pad `JOY_*` mapping. SDL joystick input stays enabled for external
-  controllers (`SDL_JOYSTICK_DISABLE_UDEV=1`).
+- `event2` — `dierct-keys-polled`: a keyboard copy of some keys that only reports in the
+  kernel's keyboard mode (`nds_esckey`). The volume keys (PLUS 115, MINUS 114) come from
+  `ANBERNIC-keys`.
+- `/dev/input/js0` exists. NextUI's own input reads `event1` through evdev and skips
+  the pad as an SDL joystick; SDL joystick input stays enabled for external
+  controllers (`SDL_JOYSTICK_DISABLE_UDEV=1`). Other SDL apps and paks see the fixed
+  layout below.
 - Verified evdev button codes (event1): A 304, B 305, Y 306, X 307, L1 308, R1 309,
   SELECT 310, START 311, MENU 312, L3 313, L2 314, R2 315, R3 316,
   PLUS 115, MINUS 114.
@@ -118,11 +123,36 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
   long-press threshold. The tap is then read as a hold, which shows the brightness
   overlay instead of shortcuts. The extra KEY_ESC (code 1) capability bit has not
   been observed to fire.
-- After the no-udev classification patch, SDL orders the built-in pad by evdev key
-  code: ESC/VOL−/VOL+ occupy indices 0–2 and the gamepad cluster starts at A=3
-  through MENU=11. This ordering is only useful for debugging; the runtime skips this SDL
-  device and reads it through evdev. The `JOY_*` constants in `platform.h` describe
-  the expected external-pad mapping, not the built-in pad.
+- **SDL view of the built-in pad** (toolchain `support/sdl2-h700.patch`). SDL gives
+  it one fixed layout on every model, matching tg5040 "Player1" and Xbox 360 raw
+  indices, under the tagged GUID `19000000010000000100000000016e01` (the untagged
+  `…00010000` GUID collides with community RG28XX and ODROID entries written for the
+  old ascending layout):
+
+  | Index | Button | evdev |   | Axis | Source |
+  |---|---|---|---|---|---|
+  | b0 | B (south) | 305 | | a0 | LX (`ABS_Z`) |
+  | b1 | A (east) | 304 | | a1 | LY (`ABS_RX`) |
+  | b2 | Y (west) | 306 | | a2 | L2, synthesised from key 314 |
+  | b3 | X (north) | 307 | | a3 | RX (`ABS_RY`) |
+  | b4 / b5 | L1 / R1 | 308 / 309 | | a4 | RY (`ABS_RZ`) |
+  | b6 / b7 | SELECT / START | 310 / 311 | | a5 | R2, synthesised from key 315 |
+  | b8 | MENU | 312 | | h0 | D-pad (`ABS_HAT0X/Y`) |
+  | b9 / b10 | L3 / R3 | 313 / 316 | | | |
+  | b13 / b14 | VOL− / VOL+ | 114 / 115 | | | |
+
+  b11–b12 are reserved and never fire; KEY_ESC and the MENU-tap `KEY_GOTO` pulse are
+  dropped. Triggers rest at −32768 and go to 32767 when pressed. Sticks use absinfo
+  when it is a plausible centred range, otherwise ±4096. SDL loads this mapping
+  itself, at default priority, so files, `SDL_GAMECONTROLLERCONFIG` and apps can
+  override it on the tagged GUID:
+
+  ```
+  19000000010000000100000000016e01,ANBERNIC-keys,a:b0,b:b1,x:b2,y:b3,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,lefttrigger:a2,righttrigger:a5,leftx:a0,lefty:a1,rightx:a3,righty:a4,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,platform:Linux,
+  ```
+
+  `SDL_JOYSTICK_H700_FIXED_LAYOUT=0` restores the old untagged layout (ESC/VOL−/VOL+
+  at 0–2, A at 3, and L2/R2 shifted up by one on stick models) for A/B testing.
 - `evtest` is available on the device for mapping discovery.
 
 ### Power / battery / sleep

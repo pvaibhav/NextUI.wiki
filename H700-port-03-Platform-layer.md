@@ -70,16 +70,20 @@ external controllers. Reasons found during initial testing:
   patches had removed the joystick detection rule in `SDL_EVDEV_GuessDeviceClass()`.
   Without udev, the fallback code could no longer recognize any device as a joystick.
   h700-toolchain's `support/sdl2-h700.patch` fixes this (see 01). SDL can now find
-  the built-in pad. The fork assigns SDL button indices in ascending evdev-keycode
-  order. So the pad's ESC/VOL−/VOL+ (1/114/115) occupy indices 0–2.
-  The gamepad cluster starts at index 3 (A=3 … MENU=11).
-  **Because of that, platform.c must never open the built-in pad as an SDL
-  joystick**. `poll_sdl_input()` reads SDL joysticks using the BT-pad
-  `JOY_*` layout. Using it for the built-in pad would apply events twice with the wrong
-  meanings (B→L1, VOL−→back, MENU→volume UI — seen in Settings 2026-07-09).
-  `is_builtin_pad()` skips "ANBERNIC-keys" both during the first scan and when a
-  device is connected. evdev is the only path for built-in controls. SDL joystick is
-  for external (BT) pads only.
+  the built-in pad. The fork then assigned SDL button indices in ascending
+  evdev-keycode order (ESC/VOL−/VOL+ at 0–2, A=3 … MENU=11, shifted on stick models),
+  which did not match the external-pad `JOY_*` table. The same patch now gives the
+  built-in pad a fixed TrimUI-compatible layout under a tagged GUID, with its own
+  GameController mapping (see 00, Input), so SDL apps, paks and ports get correct
+  buttons.
+  **platform.c still never opens the built-in pad as an SDL joystick**.
+  `poll_sdl_input()` reads SDL joysticks with the label-based `JOY_*` table meant
+  for BT pads, and evdev already delivers the built-in pad's events, so using SDL
+  as well would apply them twice (B→L1, VOL−→back, MENU→volume UI — seen in
+  Settings 2026-07-09 with the old layout). `is_builtin_pad()` skips
+  "ANBERNIC-keys" both during the first scan and when a device is connected.
+- POWER lives on a different device (`axp2202-pek`), and MENU tap-versus-hold needs
+  the raw 312/354 timing, which SDL does not expose (it drops the 354 pulse).
 - evdev codes are needed for keymon and wake handling anyway.
 
 Implementation: `poll_evdev_input()` scans and reads `/dev/input/event0..11` directly with
@@ -107,8 +111,9 @@ Verified mappings (also recorded in 00):
   the Input pak and shared input code adapt without platform-independent changes.
   (Previously CODE_L3/R3 were always enabled, so the Input pak drew L3/R3 pills on
   every device.)
-- SDL indices (secondary path): A=0 B=1 Y=2 X=3 L1=4 R1=5 SELECT=6 START=7 MENU=8,
-  L3=9 L2=10 R2=11 R3=12, MINUS=15 PLUS=16; axes LX=0 LY=1 RX=2 RY=3.
+- SDL indices (secondary path, external pads): A=0 B=1 Y=2 X=3 L1=4 R1=5 SELECT=6
+  START=7 MENU=8, L3=9 L2=10 R2=11 R3=12, MINUS=15 PLUS=16; axes LX=0 LY=1 RX=2 RY=3.
+  The built-in pad's SDL layout differs (positional, B=0 A=1; see 00).
 
 Button meanings: `BTN_RESUME=BTN_X`, `BTN_SLEEP/WAKE=BTN_POWER`,
 `BTN_MOD_BRIGHTNESS=BTN_MENU`, `BTN_MOD_COLORTEMP=BTN_SELECT`, dedicated

@@ -79,6 +79,7 @@ limit support.
 | INPUT-04 | Rumble | ✅ | RG40XXV | `moto` on/off path works |
 | INPUT-05 | Bluetooth controller discovery, pairing, and attachment | ✅ | RG40XXV + DualSense | Discovers, pairs, trusts, connects, and provides an SDL joystick plus evdev. Five restart cycles created no duplicate daemon/attach processes |
 | INPUT-06 | Bluetooth controller button mapping | ⚠️ | DualSense/shared tg50x0 path | Attachment works, but raw button indices differ by controller and are not made consistent across platforms |
+| INPUT-07 | Built-in pad in third-party SDL apps (fixed layout, tagged GUID, built-in GameController mapping) | ⚠️ | RG SP (live + uinput clone with ±4096 sticks) | 15 buttons, 6 axes, 1 hat on GUID `…00016e01` with the built-in mapping. Every code reaches its table index. ESC and the MENU-tap `KEY_GOTO` pulse are dropped. L2/R2 go −32768↔32767 (GC 0↔32767) and rest at 0. `SDL_JOYSTICK_H700_FIXED_LAYOUT=0` restores the old layout, an `SDL_GAMECONTROLLERCONFIG` entry on the tagged GUID overrides the mapping, and state resyncs after `SYN_DROPPED`. Still to test: physical sticks on a stick model, plus Files and Bluetooth regression with a full build |
 
 ## Audio
 
