@@ -1,21 +1,23 @@
-# 03 — Platform Layer (`workspace/h700/`)
+<a id="03--platform-layer-workspaceh700"></a>
+
+# 03. Platform layer (`workspace/h700/`)
 
 A guide to the platform API, device detection, input architecture, settings
 backend, and H700-specific tools. Evidence is listed in [08](H700-port-08-Testing-status)
 and release categories are in [09](H700-port-09-Roadmap).
 
-The port followed this plan: **clone `workspace/tg5040/`**. Keep the
+The port started as a copy of `workspace/tg5040/`. Keep the
 `generic_video.c`/`generic_wifi.c`/`generic_bt.c` includes and the current `PLAT_*` API.
 Change hardware access to the H700 paths (00). Use only hardware
 constants from the old rg35xxplus port (`git show 8cd78866:...`).
 
-One platform serves all devices: `h700-device.sh` reads stock `RGXX_MODEL` and
+One platform supports all devices. `h700-device.sh` reads stock `RGXX_MODEL` and
 exports exact `DEVICE` SKU tokens (see 02). `detect_device()` uses only `DEVICE`
 and sets `panel_w` / `panel_h` (app framebuffer size) plus stick/LED capability
 flags. Panel rotation on RG28XX is handled entirely by the SDL driver via
-`SDL_ROTATION=1` (`needs_portrait_sdl`); the app does not rotate anything — 04.
+`SDL_ROTATION=1` (`needs_portrait_sdl`). The app does not rotate anything. See 04.
 
-Analog stick / LED matrix (DEVICE contract):
+The `DEVICE` contract defines these analog-stick and LED capabilities:
 
 | `$DEVICE` | Sticks | RGB LEDs |
 |---|---|---|
@@ -38,7 +40,11 @@ including their analog axis movement and L3/R3 click state. This is verified on 
 single-stick RG40XXV and dual-stick RG34XXSP: movement is shown correctly for the
 left stick on RG40XXV and for both sticks on RG34XXSP.
 
-## platform.h (as shipped)
+<a id="platformh-as-shipped"></a>
+
+## Definitions in platform.h
+
+These are the shipped definitions.
 
 ```c
 extern int panel_w, panel_h;       // app framebuffer from DEVICE
@@ -60,11 +66,14 @@ extern int dev_has_rgb, dev_num_leds;
 #define PADDING        ((hdmi_active||panel_h>=720)?5:10)
 ```
 
-## Input — dual path, evdev primary (deviation from plan)
+<a id="input--dual-path-evdev-primary-deviation-from-plan"></a>
 
-The plan preferred the tg5040-style pure-SDL-joystick route. **Shipped: raw evdev is
-the primary path for built-in controls**, with SDL joystick as a secondary path for
-external controllers. Reasons found during initial testing:
+## Input through evdev and SDL
+
+The plan preferred the tg5040-style pure-SDL-joystick route. The shipped port
+differs from that plan. Raw evdev is the primary path for built-in controls,
+with SDL joystick as a secondary path for external controllers. Initial testing
+showed why both paths were needed:
 - SDL is built without udev and `SDL_JOYSTICK_DISABLE_UDEV=1` is exported. During
   initial testing, the built-in pad did not appear. The SDL fork's Batocera
   patches had removed the joystick detection rule in `SDL_EVDEV_GuessDeviceClass()`.
@@ -79,22 +88,20 @@ external controllers. Reasons found during initial testing:
   **platform.c still never opens the built-in pad as an SDL joystick**.
   `poll_sdl_input()` reads SDL joysticks with the label-based `JOY_*` table meant
   for BT pads, and evdev already delivers the built-in pad's events, so using SDL
-  as well would apply them twice (B→L1, VOL−→back, MENU→volume UI — seen in
+  as well would apply them twice (B→L1, VOL−→back, MENU→volume UI, seen in
   Settings 2026-07-09 with the old layout). `is_builtin_pad()` skips
   "ANBERNIC-keys" both during the first scan and when a device is connected.
 - POWER lives on a different device (`axp2202-pek`), and MENU tap-versus-hold needs
   the raw 312/354 timing, which SDL does not expose (it drops the 354 pulse).
 - evdev codes are needed for keymon and wake handling anyway.
 
-Implementation: `poll_evdev_input()` scans and reads `/dev/input/event0..11` directly with
-periodic (2 s) rescans for hotplug, mapping via `CODE_*` defines; `poll_sdl_input()`
-handles SDL joystick events (BT pads) via `JOY_*` indices.
+`poll_evdev_input()` reads `/dev/input/event0..11` directly and rescans every 2 s for newly connected devices. It maps events through the `CODE_*` defines. `poll_sdl_input()` handles SDL joystick events from Bluetooth pads through `JOY_*` indices.
 
 Verified mappings (also recorded in 00):
 - evdev (event1 `ANBERNIC-keys`): A 304, B 305, Y 306, X 307, L1 308, R1 309,
   SELECT 310, START 311, MENU 312, L3 313, L2 314, R2 315, R3 316; PLUS 115 /
-  MINUS 114 (event2); POWER 116 (event0, `axp2202-pek` — note tg5040 uses 102).
-  **D-pad has no keycodes on current firmware — it arrives as ABS_HAT0X/Y.**
+  MINUS 114 (event2); POWER 116 (event0, `axp2202-pek`, note tg5040 uses 102).
+  The D-pad has no keycodes on current firmware. It arrives as ABS_HAT0X/Y.
 - **MENU compound-tap quirk (fixed)**: the firmware reports the physical MENU button
   correctly on 312 (down while held, up on release). On a *short tap*, it also
   sends a synthetic 354 (`KEY_GOTO`) pulse. This starts the instant 312 releases and
@@ -102,94 +109,100 @@ Verified mappings (also recorded in 00):
   Mapping both 312 and 354 to `BTN_MENU` was what the old rg35xxplus platform did through
   `CODE_MENU_ALT`. This stretched every tap past the 250 ms `MENU_DELAY` threshold.
   A quick MENU tap was read as a hold. The home screen then switched from the
-  shortcuts overlay into brightness mode. The fix: `button_from_code()` no longer maps
+  shortcuts overlay into brightness mode. To fix this, `button_from_code()` no longer maps
   `CODE_MENU_ALT` to `BTN_MENU` (keymon also ignores it). The code decides between
   tap and hold using the correct 312 timing. The SDL path was never affected (`JOY_MENU_ALT = JOY_NA`).
 - Analog sticks: ABS_Z/RX/RY/RZ; signed values are scaled ×32767/4096. Presence varies
-  per model (see the stick matrix above); `dev_has_lstick`/`dev_has_rstick` gate
-  CODE_L3/R3, JOY_L3/R3, and AXIS_LX/LY/RX/RY to NA where the stick is absent, so
+  per model (see the stick matrix above). When a stick is absent,
+  `dev_has_lstick`/`dev_has_rstick` set CODE_L3/R3, JOY_L3/R3, and AXIS_LX/LY/RX/RY to NA, so
   the Input pak and shared input code adapt without platform-independent changes.
-  (Previously CODE_L3/R3 were always enabled, so the Input pak drew L3/R3 pills on
-  every device.)
+  Previously CODE_L3/R3 were always enabled, so the Input pak drew L3/R3 pills on
+  every device.
 - SDL indices (secondary path, external pads): A=0 B=1 Y=2 X=3 L1=4 R1=5 SELECT=6
   START=7 MENU=8, L3=9 L2=10 R2=11 R3=12, MINUS=15 PLUS=16; axes LX=0 LY=1 RX=2 RY=3.
   The built-in pad's SDL layout differs (positional, B=0 A=1; see 00).
 
 Button meanings: `BTN_RESUME=BTN_X`, `BTN_SLEEP/WAKE=BTN_POWER`,
 `BTN_MOD_BRIGHTNESS=BTN_MENU`, `BTN_MOD_COLORTEMP=BTN_SELECT`, dedicated
-`BTN_MOD_PLUS/MINUS` on the volume keys — the same as tg5040 conventions.
+`BTN_MOD_PLUS/MINUS` on the volume keys, the same as tg5040 conventions.
 
 **Not supported:** user-set FN1/FN2/HOME pak-launch actions (upstream #788).
 H700 has no dedicated FN1/FN2/HOME buttons, so `BTN_FN*` are `BTN_NONE` with empty
 names (Settings hides the Assignments menu; main-menu FN presses are no-ops).
 
 `PLAT_shouldWake` keeps a **persistent** `wake_fd` on event0 (opened once
-O_NONBLOCK|O_CLOEXEC, drained per poll, closed in `PLAT_quitInput`). An early version
-opened and closed it on each poll and could drop the wake press between polls.
+O_NONBLOCK|O_CLOEXEC, drained per poll, closed in `PLAT_quitInput`). An early version opened and closed the descriptor on each poll, which could lose a wake press between polls.
 
-## platform.c — subsystem map (as shipped)
+<a id="platformc--subsystem-map-as-shipped"></a>
+
+## Subsystems in platform.c
+
+These are the shipped implementations.
 
 | Subsystem | Implementation |
 |---|---|
-| Video | `#include "generic_video.c"` — custom SDL2 mali driver does the rest (04) |
-| Battery | `axp2202-battery/capacity` + `axp2202-usb/online`, with broad battery-level groups in shared code. Unlike tg5040, H700 charging detection uses `online` alone |
-| CPU speed | `governor.sh` via `system()`: auto=schedutil and performance both allow the highest advertised frequency; powersave=conservative capped mid-range. H700's advertised 1.5 GHz ceiling is within spec, not an overclock, so Auto no longer caps it one step below maximum. Manual changes work. Former MD Auto slowdown near 480 MHz is fixed (user-verified 2026-07-20). Single A53 cluster → `PLAT_pinToCores` no-op |
-| CPU temp | thermal_zone0 |
-| GPU temp | thermal_zone1 (zone map in 00 — zone2 is the video engine, a first draft got this wrong) |
-| GPU speed / governor | HUD read finds `devfreq`/`clk` paths once (uses the first readable path) with a 648 MHz last-resort fallback. `governor.sh` also pins GPU `min_freq` to max under auto/performance and to min under powersave — `simple_ondemand` under-clocks vsync'd spiky loads (06) |
-| Rumble | `echo 1/0 > axp2202-battery/moto` — on/off only, strength>0 → 1. Works (tested). Input-FF (event1 advertises FF bits) unexplored |
-| LEDs | RGB on RG40XX H / RG40XX V / RG CubeXX only, via an MCU on `/dev/ttyS5` (115200 8N1) gated by `axp2202-battery/mcu_pwr` — see `platform/led.c`. `MAX_LIGHTS 2` is an upper limit; `PLAT_getNumLeds()` returns 0 (no RGB), 1 (RG40XXV, one populated bank) or 2. Effects are run by the MCU firmware, not in userspace. `work_led` remains the sleep/backlight indicator on every model |
-| Backlight | raw brightness 0 via disp ioctl + fb blank + `work_led` on/off around it |
-| Lid | `hallkey` path wired into `PLAT_initLid`/`PLAT_lidChanged` (`has_lid` = file exists); lid close → sleep and lid open wakes screen-off. RG34XXSP: POWER can wake light sleep with lid closed; deep sleep re-sleeps if the lid remains closed (06). |
-| Model | `PLAT_getModel` copies the raw `RGXX_MODEL` into a static buffer; when unavailable it returns `Anbernic RG XX` |
-| Date/time | `timedatectl` / `hwclock` / `date` via snprintf-bounded commands; timezone choices are parsed from `/usr/share/zoneinfo/zone.tab`, setting uses `timedatectl set-timezone`, and NTP uses `set-ntp` (systemd-timesyncd) |
-| Turbo | `PLAT_canTurbo()=false`, no-ops (tg5040's turbo rides trimui_inputd; no H700 equivalent wired) |
-| Deep sleep | `PLAT_supportsDeepSleep()=1`; `suspend` script wraps `echo mem` (06) |
-| Sample rate | tg5040 logic; checks `PLAT_bluetoothConnected()` only — calling `GetAudioSink()` here segfaulted minarch pre-`InitSettings()` (shm not yet mapped) |
-| WiFi/BT | generic_wifi.c / generic_bt.c + init scripts (07) |
+| Video | Includes `generic_video.c` with `#include "generic_video.c"`. The custom SDL2 mali driver handles the rest (04). |
+| Battery | Reads `axp2202-battery/capacity` and `axp2202-usb/online`. Shared code groups battery levels into broad ranges. Unlike tg5040, H700 detects charging from `online` alone. |
+| CPU speed | Calls `governor.sh` through `system()`. Auto uses schedutil; Auto and performance both allow the highest advertised frequency. Powersave uses conservative with a mid-range cap. H700's advertised 1.5 GHz ceiling is within spec, so Auto no longer caps it one step below maximum. Manual changes work. The MD Auto slowdown near 480 MHz is fixed, as user-verified on 2026-07-20. There is one A53 cluster, so `PLAT_pinToCores` does nothing. |
+| CPU temperature | Reads thermal_zone0. |
+| GPU temperature | Reads thermal_zone1. A first draft incorrectly read zone2, which is the video engine. See the zone map in 00. |
+| GPU speed / governor | The HUD finds `devfreq`/`clk` paths once and uses the first readable path, with 648 MHz as a last-resort fallback. `governor.sh` pins GPU `min_freq` to the maximum under auto/performance and to the minimum under powersave. This avoids `simple_ondemand` under-clocking vsync'd loads with short bursts of activity (06). |
+| Rumble | Uses `echo 1/0 > axp2202-battery/moto` for on/off only. Any strength>0 becomes 1. This passes testing. Input-FF remains unexplored, though event1 advertises FF bits. |
+| LEDs | Only RG40XX H, RG40XX V, and RG CubeXX have RGB LEDs. An MCU on `/dev/ttyS5` at 115200 8N1 drives them; `axp2202-battery/mcu_pwr` controls its power. See `platform/led.c`. `MAX_LIGHTS 2` is an upper limit. `PLAT_getNumLeds()` returns 0 for no RGB, 1 for RG40XXV's single populated bank, or 2. The MCU firmware runs effects without userspace animation. `work_led` remains the sleep/backlight indicator on every model. |
+| Backlight | Sets raw brightness to 0 through the disp ioctl and blanks the framebuffer. It switches `work_led` on/off around these operations. |
+| Lid | `PLAT_initLid`/`PLAT_lidChanged` use `hallkey`. `has_lid` is true when the file exists. Closing the lid sleeps; opening it wakes screen-off. On RG34XXSP, POWER can wake light sleep with the lid closed, but deep sleep re-sleeps if the lid remains closed (06). |
+| Model | `PLAT_getModel` copies raw `RGXX_MODEL` into a static buffer. If unavailable, it returns `Anbernic RG XX`. |
+| Date/time | Runs `timedatectl`, `hwclock`, and `date` through commands bounded by snprintf. It parses timezone choices from `/usr/share/zoneinfo/zone.tab`, sets them with `timedatectl set-timezone`, and controls systemd-timesyncd NTP with `set-ntp`. |
+| Turbo | `PLAT_canTurbo()=false`; turbo operations do nothing. tg5040 uses trimui_inputd, but H700 has no equivalent connected. |
+| Deep sleep | `PLAT_supportsDeepSleep()=1`. The `suspend` script wraps `echo mem` (06). |
+| Sample rate | Uses tg5040 logic and checks only `PLAT_bluetoothConnected()`. Calling `GetAudioSink()` here caused minarch to segfault before `InitSettings()`, because shared memory was not yet mapped. |
+| WiFi/BT | Uses generic_wifi.c / generic_bt.c and init scripts (07). |
 
 ## libmsettings (`workspace/h700/libmsettings/msettings.c`, ~1600 lines)
 
-- **Brightness**: `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS (0x102)`, args
+- Brightness uses the `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS (0x102)`, args
   `{0, raw, 0, 0}`; level curve `0→4, 1→6, 2→10, 3→16, 4→32, 5→48, 6→64, 7→96,
   8→128, 9→192, 10→255`. Stock `brightCtrl.bin` is killed at launch so it cannot override our settings.
-- **Volume**: tinyalsa on card 0. `digital volume` is a 0–63 **volume reducer** — the code
+- Volume uses tinyalsa on card 0. `digital volume` is a 0–63 volume reducer. The code
   writes `mixer_ctl_set_percent(digital, 0, 100 - val)` (reversed mapping, confirmed
-  correct by ear; the control's TLV metadata is wrong). `lineout volume` secondary.
+  correct by ear; the control's TLV metadata is wrong). `lineout volume` is secondary.
   Tested on RG40XXV and RG34XXSP: UI and audible levels are correct from mute through
   100%, with no current volume-control issues.
-- **Mute**: `SPK` switch off + store/restore volume (no `/sys/class/speaker/mute` on
-  H700). The physical volume UI still supports mute; Fn-switch settings are disabled
+- Mute turns off the `SPK` switch and stores/restores volume. H700 has no
+  `/sys/class/speaker/mute`. The physical volume UI still supports mute; Fn-switch settings are disabled
   because RG XX devices have no Fn switch.
-- **Color temperature**: `/sys/class/disp/disp/attr/color_temperature` — works
-  (tested ✅). The sibling `enhance_contrast` / `enhance_saturation` /
+- Color temperature uses `/sys/class/disp/disp/attr/color_temperature` and passes testing. The sibling `enhance_contrast` / `enhance_saturation` /
   `enhance_bright` attrs are also written, **but have no visible effect on RG XX
-  panels** — those settings are disabled for h700 (04). All
+  panels**. Those settings are disabled for h700 (04). All
   `scale*()` switches have `default:` cases (a draft could use uninitialized
   values on out-of-range input).
-- **DisplayCal**: same gamma-LUT ioctls as tg5040 (0x10b/0x10c/0x10d) — worked 1:1 as
-  predicted; tested passing on RG40XXV including persistence across sleep and game
-  launch.
-- **HDMI**: `GetHDMI()` probes `/sys/class/extcon/hdmi/{state,cable.0/state,...}` and
+- DisplayCal uses the same gamma-LUT ioctls as tg5040 (0x10b/0x10c/0x10d). They
+  worked without changes, as predicted. Tests pass on RG40XXV, including
+  persistence across sleep and game launch.
+- For HDMI, `GetHDMI()` probes `/sys/class/extcon/hdmi/{state,cable.0/state,...}` and
   `SetHDMI()` switches disp0, framebuffer/layer geometry, and the ALSA route. Menu,
   game, audio, and in-game hotplug in both directions pass on RG40XXV (04).
-- **Jack detection**: not wired (path exists but historically dead — 00).
+- Jack detection is not connected. The path exists but historically reported no changes. See 00.
 - Debug printfs were removed or commented out in the runtime path; remaining prints are
   error paths.
 
 ## keymon (`workspace/h700/keymon/keymon.c`)
 
-tg5040 structure + H700 codes: reads event1 (buttons) + event2 (volume 115/114) +
-event0 (power 116). MENU+vol = brightness, SELECT+vol = colortemp, plain vol = volume —
-tg5040 parity. No mute DIP switch on H700 (gpio243 watcher dropped). Tracks MENU on
-code 312 only — the synthetic 354 post-tap pulse is ignored (see MENU quirk above).
+keymon follows the tg5040 structure with H700 codes. It reads event1 for buttons,
+event2 for volume 115/114, and event0 for power 116. As on tg5040, MENU+volume
+changes brightness, SELECT+volume changes color temperature, and volume alone
+changes volume. H700 has no mute DIP switch, so the gpio243 watcher was dropped.
+keymon tracks MENU on code 312 only and ignores the synthetic 354 post-tap pulse.
+See the MENU quirk above.
 
 ## Cores (`workspace/h700/cores/`)
 
-The same list as tg5040 — the full 28-core set builds and ships (same aarch64/a53
-target), with the picodrive LTO/patch-hygiene fixes noted in 01.
+The full 28-core tg5040 set builds and ships for the same aarch64/a53 target.
+The picodrive LTO and patch-hygiene fixes are recorded in 01.
 
-## Shared-code integration surface
+<a id="shared-code-integration-surface"></a>
+
+## Shared code that includes H700 support
 
 Most H700 code is kept in its own platform files, but these shared areas also include H700
 support. Review them when rebasing or adding another platform:
@@ -211,30 +224,39 @@ support. Review them when rebasing or adding another platform:
 - Root/workspace makefiles register the H700 platform, dedicated `h700-toolchain`,
   rfkill, LedControl, and the H700 Bootlogo build.
 
-Any change in these areas requires the H700 build plus the tg5040 regression build
+Every change in these areas requires the H700 build and tg5040 regression build
 recorded as BUILD-01 and BUILD-02 in 08. A new shared button or `PLAT_*` hook must be
 defined on every platform; a full build is required because single-pak builds leave out
 some translation units.
 
-## What disappeared vs tg5040 (as planned)
-- `btmanager/` (BlueZ-upgrade pakz — H700 uses firmware-provided BlueZ)
-- ~~`poweroff_next/`, `reboot_next` (systemd poweroff/reboot work fine)~~ **Reversed.**
-  That reasoning was wrong for two reasons: the tg5040 limbo is a PMIC latch that no
-  init system can fix, and the base OS runs BusyBox init with no systemd at all.
-  Both tools are now ported — see [06](H700-port-06-Power-sleep-battery#power-off--reboot).
-- ~~LED animation wiring (`led_anim`), ledcontrol.elf (gated to tg50x0 in `workspace/makefile`)~~
-  **Partly reversed.** `led_anim` is TrimUI-only. But the claim that RG XX has
-  no RGB LEDs was wrong. RG40XX H/V and RG CubeXX drive theirs from an MCU over UART5
-  (00). `ledcontrol.elf` now builds and ships for h700 as well, and LedControl is
-  aware of the platform: it asks the platform for the light count, names and effect list, and
-  shows a "no RGB lights" screen on the models without them.
-  Bootlogo was initially disabled too, but has since been ported: `Bootlogo.pak`
-  builds for h700 with preset folders named by resolution (`640x480`, `720x480`,
-  `480x640`, `720x720`) selected via `$DEVICE`, writes `bootlogo.bmp` to `mmcblk0p2`
-  (`BOOTLOGO_PARTITION` in `platform.h`), backs up the stock logo as
-  `original.bmp` on first apply (see 02 for the TF1-write-policy exception), and on
-  the RG28XX rotates previews to boot orientation (`BOOTLOGO_PREVIEW_ROTATE_CW`, 04)
-- `trimui_inputd` interactions (turbo, gpio 5V export)
+<a id="what-disappeared-vs-tg5040-as-planned"></a>
 
-New vs tg5040: `rfkill/` — a small, newly written `/dev/rfkill` ioctl tool (~120
-lines), since the stock binary can't be relied on.
+## Differences from tg5040
+
+The original plan omitted the following tg5040 components. Some decisions changed
+during development, as recorded below.
+
+- `btmanager/`, the BlueZ-upgrade pakz, remains omitted because H700 uses firmware-provided BlueZ.
+- The plan omitted `poweroff_next/` and `reboot_next` on the assumption that systemd
+  poweroff/reboot worked. That decision was reversed for two reasons. The tg5040
+  power-off limbo is a PMIC latch that no init system can fix, and the base OS
+  runs BusyBox init with no systemd at all. Both tools are now ported.
+  See [06](H700-port-06-Power-sleep-battery#power-off--reboot).
+- The plan also omitted LED animation support (`led_anim`) and ledcontrol.elf,
+  which was limited to tg50x0 in `workspace/makefile`. This decision was partly
+  reversed. `led_anim` is TrimUI-only, but the claim that RG XX has no RGB LEDs was
+  wrong. RG40XX H/V and RG CubeXX drive theirs from an MCU over UART5 (00).
+  `ledcontrol.elf` now builds and ships for h700 too. LedControl asks the platform
+  for the light count, names, and effect list. On models without RGB LEDs, it shows
+  a "no RGB lights" screen.
+  Bootlogo was initially disabled too, but has since been ported. `Bootlogo.pak`
+  builds for h700 and selects preset folders by `$DEVICE`. The folders are named
+  by resolution: `640x480`, `720x480`, `480x640`, and `720x720`. It writes
+  `bootlogo.bmp` to `mmcblk0p2`, defined as `BOOTLOGO_PARTITION` in `platform.h`.
+  On first apply, it backs up the stock logo as `original.bmp`. See 02 for this
+  exception to the TF1 write policy. On RG28XX, it rotates previews to boot
+  orientation with `BOOTLOGO_PREVIEW_ROTATE_CW` (04).
+- `trimui_inputd` interactions for turbo and gpio 5V export remain omitted.
+
+H700 adds `rfkill/`, a newly written `/dev/rfkill` ioctl tool of about 120 lines,
+because the stock binary cannot be relied on.

@@ -1,4 +1,6 @@
-# 00 — Device & OS Facts
+<a id="00--device--os-facts"></a>
+
+# 00. Device and OS facts
 
 Verified facts and test notes for the H700 platform. Current pass/fail results are
 in [08](H700-port-08-Testing-status); release decisions are in [09](H700-port-09-Roadmap).
@@ -12,7 +14,7 @@ Anbernic stock-firmware update. Paths have stayed the same so far, but the
 
 | Device | Evidence | Role |
 |---|---|---|
-| TrimUI Brick (TG5040, A133P) | Probed live | Reference — NextUI runs perfectly |
+| TrimUI Brick (TG5040, A133P) | Probed live | Reference. NextUI runs perfectly |
 | Anbernic RG40XXV (H700) | Probed live | 640×480, one stick, HDMI; primary probe device |
 | Anbernic RG34XXSP (H700) | User-tested | 720×480, dual sticks, clamshell lid sensor |
 | Anbernic RG28XX (H700) | User-tested | Rotated 480×640 panel |
@@ -29,23 +31,25 @@ The device trees differ by just 34 lines:
 
 | Change | Meaning |
 |---|---|
-| `lcd_*` **unchanged** — `lcd_driver_name = "rg34xxsp_v1"`, 720×480, identical timings | same panel; DTB fingerprint `26-820-536`, the `34xx` entry in the panel-fix table below |
+| `lcd_*` values are unchanged, including `lcd_driver_name = "rg34xxsp_v1"`, 720×480, identical timings | same panel; DTB fingerprint `26-820-536`, the `34xx` entry in the panel-fix table below |
 | `pmu_battery_cap` `0xce4` → `0xdac` | 3300 → 3500 mAh |
 | `keyL3`/`keyR3` removed; `amux-en-gpios`, `A0_gpio`, `A1_gpio`, `adc-en-gpios` removed | no analog sticks |
 | GPADC `status` `okay` → `disabled`, five unused `key0..4_vol/val` added | stick ADC turned off |
 
-⚠ **The stock `bootlogo.bmp` is 640×480 on a 720×480 panel — on the RG34XXSP too.**
+**The stock `bootlogo.bmp` is 640×480 on a 720×480 panel. This also applies to the RG34XXSP.**
 This is a quirk of the stock package. It does not tell us the panel size. StockMod replaces it
 with a correct 720×480 image. Do not use the vendor bootlogo to find the panel size.
 
-## RG40XXV (H700) — probed live
+<a id="rg40xxv-h700--probed-live"></a>
+
+## RG40XXV (H700), probed live
 
 ### SoC / kernel / userland
 - SoC: Allwinner H700, device-tree compatible: `allwinner,h616`, `arm,sun50iw9p1`
 - `/proc/device-tree/model`: `sun50iw9`
 - Kernel: `Linux ANBERNIC 4.9.170 #16 SMP PREEMPT aarch64` (built 2026-05-21)
-- Userland: **Ubuntu 22.04 (Jammy) arm64, glibc 2.35** — full distro with apt,
-  systemd, sshd already installed. **`/bin/sh` is dash, not bash** — pak/launch scripts
+- Userland: **Ubuntu 22.04 (Jammy) arm64, glibc 2.35**, full distro with apt,
+  systemd, and sshd already installed. **`/bin/sh` is dash, not bash**. Pak/launch scripts
   must be POSIX (`&>` silently backgrounds under dash; this broke game launch once).
 - RAM: 1 GB (`MemTotal: 996628 kB`)
 - CPU: 4× Cortex-A53 (`CPU part 0xd03`), cpufreq 480 MHz – 1.512 GHz, single cluster
@@ -53,32 +57,37 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
   - policy path: `/sys/devices/system/cpu/cpu0/cpufreq/`
 - Thermal zones (`/sys/class/thermal/thermal_zone*/type`):
   **zone0=cpu, zone1=gpu, zone2=ve, zone3=ddr, zone4=battery**
-  (a first-draft platform.c read zone2 for GPU — wrong; it's the video engine)
+  A first draft of platform.c incorrectly read zone2 for the GPU. Zone2 is the video engine.
 
 ### Display
 - `/dev/fb0`: 640×480 (virtual_size `640,480`); modes list includes `U:1280x1024p-59`, `U:640x480p-75`, `U:640x480p-59` (HDMI modes appear here)
 - Allwinner **disp2** driver: `/dev/disp` char device present
-- `/sys/class/disp/disp/attr/` contains: `color_temperature`, `enhance_bright`, `enhance_contrast`, `enhance_saturation`, `enhance_mode`, `xres`, `yres`, … — almost identical attribute set to TG5040 (same disp2 driver family). ⚠ `color_temperature` works; the `enhance_*` attrs let you write values but have **no visible effect** on RG XX panels (unlike tg5040)
-- **No `/sys/class/backlight`** — brightness via `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS` (0x102), args `{0, raw 0-255, 0, 0}`. Confirmed working in the shipped port (level curve in 03). There is also a `brightness` file under the AXP battery sysfs used by the stock `brightCtrl.bin` daemon — we kill that daemon at launch.
-- Gamma LUT ioctls `DISP_LCD_SET_GAMMA_TABLE (0x10b)` / `GAMMA_CORRECTION_ENABLE (0x10c)` / `DISABLE (0x10d)` — **confirmed working**: displaycal RGB gains visibly change the image, persist, and survive sleep + game launch on RG40XXV.
-- Boot arg: `lcd_type=boe` (panel vendor in cmdline — may vary per unit)
+- `/sys/class/disp/disp/attr/` contains: `color_temperature`, `enhance_bright`, `enhance_contrast`, `enhance_saturation`, `enhance_mode`, `xres`, `yres`, and others. The attribute set is almost identical to TG5040, which uses the same disp2 driver family. `color_temperature` works; the `enhance_*` attrs let you write values but have **no visible effect** on RG XX panels (unlike tg5040)
+- There is no `/sys/class/backlight`. Set brightness through `/dev/disp` ioctl `DISP_LCD_SET_BRIGHTNESS` (0x102), args `{0, raw 0-255, 0, 0}`. Confirmed working in the shipped port (level curve in 03). There is also a `brightness` file under the AXP battery sysfs used by the stock `brightCtrl.bin` daemon. We kill that daemon at launch.
+- Gamma LUT ioctls `DISP_LCD_SET_GAMMA_TABLE (0x10b)` / `GAMMA_CORRECTION_ENABLE (0x10c)` / `DISABLE (0x10d)`, **confirmed working**: displaycal RGB gains visibly change the image, persist, and survive sleep + game launch on RG40XXV.
+- Boot arg: `lcd_type=boe` (panel vendor in cmdline, may vary per unit)
 - HDMI hotplug: `/sys/class/extcon/hdmi/` (extcon0); `state` and `cable.0/state` both probed by the shipped `GetHDMI()`.
 
-### GPU — fully verified ✔
+<a id="gpu--fully-verified-"></a>
+
+### GPU
+
+The GPU configuration below is fully verified.
+
 - Mali-G31 MP2 ("bifrost"), kernel module `mali_kbase` **r20p0-01rel0 (UK 11.17)**, `/dev/mali0`
-- Vendor blob: single `/usr/lib/libmali.so.0.20.0` (19 MB) — **ELF 64-bit aarch64**;
+- Vendor blob: single `/usr/lib/libmali.so.0.20.0` (19 MB), **ELF 64-bit aarch64**;
   `libEGL.so.1.4.0` / `libGLESv2.so.2.1.0` / `libGLESv1_CM.so` are 4 KB 64-bit shims over it
-- Blob version string: **`OpenGL ES 3.2 v1.r20p0-01rel0`** — userspace r20p0 matches kernel kbase r20p0 ✔
-- Blob EGL winsys = **fbdev** (`mali_egl_winsys_fbdev.c` paths in binary) — the system used by the SDL mali-fbdev backend. Confirmed in use: NextUI's full GLES 3 shader pipeline (shaders, overlays, effects) runs on it.
-- Stock `/usr/lib/libSDL2-2.0.so.0.12.0` is 64-bit, built with only the `mali` + `dummy` video drivers — the stock OS itself uses the SDL-on-mali-fbdev stack.
-- **Do not link GLES via the tg5040 SDK's `glesv2` pkg-config** — it pulls in libUMP (Utgard-era, absent on Mali-G31 stock). Link `-lGLESv2 -lEGL` directly.
+- Blob version string: **`OpenGL ES 3.2 v1.r20p0-01rel0`**, userspace r20p0 matches kernel kbase r20p0.
+- The blob uses the fbdev EGL window system, as shown by `mali_egl_winsys_fbdev.c` paths in the binary. The SDL mali-fbdev backend uses this system. Confirmed in use: NextUI's full GLES 3 shader pipeline (shaders, overlays, effects) runs on it.
+- Stock `/usr/lib/libSDL2-2.0.so.0.12.0` is 64-bit, built with only the `mali` + `dummy` video drivers. The stock OS itself uses the SDL-on-mali-fbdev stack.
+- **Do not link GLES via the tg5040 SDK's `glesv2` pkg-config**. It pulls in libUMP (Utgard-era, absent on Mali-G31 stock). Link `-lGLESv2 -lEGL` directly.
 - Mesa copies under `/usr/lib/aarch64-linux-gnu/` do not help on the 4.9 kernel (no DRM).
 
 ### Audio
 - ALSA cards: `0 audiocodec` (speaker/lineout/headphone), `1 ahubdam`, `2 ahubhdmi` (HDMI audio)
 - amixer simple controls on card 0: `'digital volume'`, `'lineout volume'`, `'LINEOUT'`, `'SPK'`, `'OutputL/R Mixer DACL/R'`, `'tx hub mode'`
-- `digital volume` is a **volume reducer with a reversed scale** (range 0–63; larger raw value = quieter). The shipped msettings writes `100 - val` percent — confirmed correct by listening on device. Volume control has no known issues on RG40XXV or RG34XXSP; the UI and audible levels are correct from mute through 100%.
-- Codec supports 48000/44100 natively.
+- `digital volume` is a **volume reducer with a reversed scale** (range 0–63; larger raw value = quieter). The shipped msettings writes `100 - val` percent, confirmed correct by listening on device. Volume control has no known issues on RG40XXV or RG34XXSP; the UI and audible levels are correct from mute through 100%.
+- The codec natively supports 48000 and 44100 Hz.
 - **Stock libasound quirk (critical):** the device's `/usr/lib/libasound.so` provides both
   versioned symbols and old unversioned `ALSA_0.9` value-semantic `snd_pcm_hw_params_set_*`
   symbols. A binary cross-built against a libasound *without* symbol versioning (the tg5040
@@ -92,9 +101,9 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
   was historically always 0 and remains unused; see 05.
 
 ### Input
-- `event0` — `axp2202-pek` (power button, PMIC). KEY_POWER = 116.
-- `event1` — `ANBERNIC-keys` (gpio-keys-polled): handlers `kbd js0 event1`
-  - KEY bits: {1, 114, 115, 304–316, 354} — **no d-pad keycodes**; the d-pad is sent
+- `event0` is `axp2202-pek`, the PMIC power button. KEY_POWER = 116.
+- `event1` is `ANBERNIC-keys` (gpio-keys-polled), with handlers `kbd js0 event1`.
+  - KEY bits: {1, 114, 115, 304–316, 354}, **no d-pad keycodes**; the d-pad is sent
     as ABS_HAT0X/Y (the old port's UP 103 / DOWN 108 / LEFT 105 / RIGHT 106 codes do
     **not** appear on current firmware)
   - ABS bits: ABS_HAT0X/Y (d-pad) on every model. Models with sticks add ABS_Z, ABS_RX,
@@ -104,7 +113,7 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
     kernel's d-pad-as-stick mode (`nds_pwrkey`) is switched on, which NextUI and BaseOS
     never do.
   - FF bits present (input-FF rumble is theoretically available; port uses `moto` sysfs instead)
-- `event2` — `dierct-keys-polled`: a keyboard copy of some keys that only reports in the
+- `event2` is `dierct-keys-polled`, a keyboard copy of some keys that only reports in the
   kernel's keyboard mode (`nds_esckey`). The volume keys (PLUS 115, MINUS 114) come from
   `ANBERNIC-keys`.
 - `/dev/input/js0` exists. NextUI's own input reads `event1` through evdev and skips
@@ -156,35 +165,35 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
 - `evtest` is available on the device for mapping discovery.
 
 ### Power / battery / sleep
-- `/sys/power/state`: **`freeze mem`** — actual suspend-to-RAM (same as TG5040)
+- `/sys/power/state`: **`freeze mem`**, actual suspend-to-RAM (same as TG5040)
 - `echo mem` suspend works; wake source is the **power button** (AXP2202 PEK).
-  **RTC alarm wake does NOT fire** — no timed wake; don't build features on it.
+  **RTC alarm wake does not fire**. There is no timed wake, so do not build features on it.
   The shipped sleep/wake path is reliable in repeated RG40XXV/RG34XXSP testing,
   including in-game resume and power-off auto-resume. On RG34XXSP, POWER can wake
   light sleep while the lid is closed; deep sleep re-sleeps if the lid remains closed
   (06). Charging intentionally prevents deep sleep in shared code.
-- PMIC: **AXP2202** — `/sys/class/power_supply/axp2202-battery/` and `axp2202-usb/`
+- PMIC: **AXP2202**, `/sys/class/power_supply/axp2202-battery/` and `axp2202-usb/`
 - Battery: `capacity`, `status`, `voltage_now`, `temp`, `time_to_empty_now`,
   `time_to_full_now`, `charge_counter`, `health`
 - Anbernic kernel extras under `axp2202-battery/`:
-  - `moto` — rumble motor (write 1/0) — **confirmed working**
-  - `work_led` — small power-indicator LED, next to the charge LED. Present on every
-    H700 model, separate from the RGB stick LEDs. **Polarity is `0=off, 1=on`** — an
+  - `moto` controls the rumble motor. Write 1/0 to turn it on/off. This is confirmed working.
+  - `work_led` controls the small power-indicator LED next to the charge LED. It is present on every
+    H700 model, separate from the RGB stick LEDs. **Polarity is `0=off, 1=on`**. An
     earlier note here had it backwards. Verified the same way on RG40XXV and RG28XX:
     the LED is lit through stock boot and goes out as soon as NextUI's `launch.sh`
     writes `0`. Plugging in USB lights it independently of any of this.
     The port writes `0` on wake and `1` on sleep (`PLAT_enableBacklight`), so in
     practice the LED marks *sleep*, not power. That comes from the old
-    rg35xxplus port, is the same across models, and is deliberate — don't "correct"
+    rg35xxplus port and is deliberate on every model. Do not "correct"
     the polarity of those writes based on the old comment.
-  - `workled_sleep` — LED behavior during sleep
-  - `lowpwr_led`, `led_test`
-  - `mcu_pwr` — power rail for the RGB LED MCU (write 1 to enable). See "RGB LEDs" below.
-  - `hallkey` — lid/hall sensor (RG34XXSP only; absent on RG40XXV) — polarity verified
-    (`1` = open); lid close sleeps and lid open wakes screen-off. Deep suspend still
+  - `workled_sleep` controls LED behavior during sleep.
+  - The kernel also exposes `lowpwr_led` and `led_test`.
+  - `mcu_pwr` controls the power rail for the RGB LED MCU. Write 1 to enable it. See "RGB LEDs" below.
+  - `hallkey` reports the lid/hall sensor on RG34XXSP only. It is absent on RG40XXV.
+    The verified polarity is `1` = open. Closing the lid sleeps; opening it wakes screen-off. Deep suspend still
     requires power. POWER can wake light sleep while closed; deep sleep re-sleeps if
     the lid remains closed (06).
-  - `brightness`, `display_id` (panel variant id), `spk_state`, `mcu_esckey`, `nds_esckey`, `boot_mode`
+  - Other files are `brightness`, `display_id` (panel variant id), `spk_state`, `mcu_esckey`, `nds_esckey`, and `boot_mode`.
 - `/sys/class/pwm/pwmchip0` exists (alternative rumble path; `moto` is simpler)
 
 ### RGB LEDs
@@ -193,28 +202,29 @@ Only three models have them: **RG40XX H, RG40XX V, RG CubeXX** (the same three m
 flags with `device/<dev>/config/led/rgb = 1`; every other RG XX is `0`).
 
 An early probe concluded that RG XX had no RGB LEDs. That was wrong. They do not appear
-as LED-class devices — on an RG40XXV `/sys/class/leds` is empty, there is no
+as LED-class devices. On an RG40XXV, `/sys/class/leds` is empty, there is no
 `led_anim` driver (TrimUI only), and the device tree has no LED node. They connect to a
 **separate MCU reached over UART5**:
 
-- `/dev/ttyS5`, 115200 8N1 raw (`uart@05001400`; char 248,5 — verified present)
+- The MCU uses `/dev/ttyS5` at 115200 8N1 in raw mode (`uart@05001400`; char 248,5, verified present).
 - `/sys/class/power_supply/axp2202-battery/mcu_pwr` must be `1` to power the MCU
 - Frame: `<mode> <brightness> <payload...> <checksum>`, checksum = `sum(preceding) & 0xFF`,
   written as raw bytes. Brightness is one byte for the whole strip (0-255).
-  - mode 1 solid — payload 8x(R,G,B) for one bank then 8x(R,G,B) for the other
-    (16 positions in two banks of 8); the only mode with per-bank colour
-  - mode 2/3/4 breath fast/med/slow — payload 16x(R,G,B), one colour for all
-  - mode 5/6 rainbow mono/multi — payload `<1> <1> <speed 0-255>`
-- The MCU animates on its own. The port has no userspace animation —
-  effect ids are mapped to these modes in `workspace/h700/platform/led.c`.
+  - Mode 1 is solid colour. Its payload has 8 RGB triplets for one bank, then
+    8 for the other, for 16 positions in two banks of 8. Only this mode supports per-bank colour.
+  - Modes 2, 3, and 4 are fast, medium, and slow breathing. Their payload has
+    16 RGB triplets, with one colour for all positions.
+  - Modes 5 and 6 are monochrome and multicolour rainbow. Their payload is `<1> <1> <speed 0-255>`.
+- The MCU animates on its own. The port has no userspace animation.
+  Effect ids are mapped to these modes in `workspace/h700/platform/led.c`.
 - Protocol source: muOS `MustardOS/internal`, `script/device/rgb.sh` (SERIAL backend).
 
 ### Network / Bluetooth
 - WiFi: RTL8821CS (SDIO), module `8821cs`; interfaces `wlan0` (+`wlan1` virtual);
   `/sys/class/net/wlan0/operstate` for link state
-- Stock runs wpa_supplicant (`-u -s` dbus mode) + NetworkManager + dnsmasq — the port
+- Stock runs wpa_supplicant (`-u -s` dbus mode), NetworkManager, and dnsmasq. The port
   stops NetworkManager and runs its own wpa_supplicant instance (07)
-- **WiFi does not recover on its own after `mem` suspend** — confirmed; the suspend
+- **WiFi does not recover on its own after `mem` suspend**, confirmed; the suspend
   script restarts it on resume (06/07)
 - Bluetooth: `rtl_btlpm` module and stock BlueZ (5.66 on clean 2026 RG40XXV;
   5.64 was observed on earlier firmware). The stock frontend normally runs
@@ -237,14 +247,18 @@ mmcblk0p7  →  /mnt/data    ext4  (also used as swap by loadapp.sh)
 mmcblk0p8  →  /mnt/mmc     vfat  (ROMs partition — user-visible FAT32; our dmenu.bin lives here)
 ```
 - TF2 (second slot): `/dev/mmcblk1p1` → stock mountpoint `/mnt/sdcard`; the port
-  mounts it itself when needed (vfat or exfat via helper, with fsck repair — see 02)
+  mounts it itself when needed (vfat or exfat via helper, with fsck repair, see 02)
 - DTB is read raw from `/dev/mmcblk0` by the old "Panel Fix" tool (offset 17954816, magic `d00dfeed`)
 - Kernel 4.9 has no native exfat; boot shim falls back through vfat → exfat → auto
 
-### Stock OS boot chain (THE hijack point)
-systemd `launcher.service` → `/etc/init.d/launcher.sh start` → starts `brightCtrl.bin` +
-`cexpert` + `/mnt/vendor/ctrl/loadapp.sh` → (swap, resize, retroarch cfg) →
-`/mnt/vendor/ctrl/dmenu_ln`, which does:
+<a id="stock-os-boot-chain-the-hijack-point"></a>
+
+### Where NextUI takes over stock boot
+
+systemd `launcher.service` runs `/etc/init.d/launcher.sh start`, which starts
+`brightCtrl.bin`, `cexpert`, and `/mnt/vendor/ctrl/loadapp.sh`. After setting up swap,
+resizing, and configuring RetroArch, `loadapp.sh` runs `/mnt/vendor/ctrl/dmenu_ln`.
+That wrapper selects NextUI at the point shown below:
 
 ```sh
 CMD="/mnt/vendor/bin/dmenu.bin"          # stock fallback
@@ -268,7 +282,7 @@ Consequences:
    and cannot show a warning from that path. Install requires stock **old style**
    theme (documented in `skeleton/BASE/README.txt`; see 02).
 3. `/tmp/.next` chain-exec exists in the stock wrapper; NextUI runs its own launch loop.
-4. `launcher.sh stop` kills via `SIGUSR1 dmenu.bin` — the shim `trap`s USR1.
+4. `launcher.sh stop` kills via `SIGUSR1 dmenu.bin`. The shim handles USR1 with `trap`.
 5. Model detection: `strings /mnt/vendor/bin/dmenu.bin | grep -m1 ^RG` → `RGXX_MODEL`
    (stock display string). `h700-device.sh` maps that 1:1 to exact `DEVICE` SKU tokens
    used for behaviour. Other ways to detect the model if reading the string stops working: fb0 mode
@@ -280,14 +294,18 @@ Consequences:
    `RG35xx` (Plus and 2024 share that string → `DEVICE=rg35xxplus`). Unknown /
    empty scrapes fall back to `rg35xxplus` (640×480, no sticks).
 
-## TG5040 (reference) — probed live
+<a id="tg5040-reference--probed-live"></a>
+
+## TG5040 (reference), probed live
 - Kernel `4.9.191 aarch64` (TinaLinux/OpenWRT-flavored), **glibc 2.33**
 - `/sys/power/state`: `freeze mem`; same disp2 attrs incl. `color_temperature`;
   also no `/sys/class/backlight`
 - NextUI install: `/mnt/SDCARD/.system/tg5040/{bin,lib,cores,paks,shaders,etc}`.
-  **SDL2 comes from the stock OS there** — on H700 we bundle our own (04).
+  SDL2 comes from the stock OS there. On H700 we bundle our own (04).
 
-## glibc compatibility conclusion
+<a id="glibc-compatibility-conclusion"></a>
+
+## glibc compatibility
 
 | | kernel | arch | glibc |
 |---|---|---|---|
@@ -297,10 +315,12 @@ Consequences:
 h700-toolchain-built binaries (GCC 8.3, glibc ≤ 2.33 from the TG5040 SDK sysroot,
 aarch64, cortex-a53) load and run on the H700 stock OS without changes. This is proven
 in production by this port (first via the shared tg5040 image, now via dedicated
-`h700-toolchain`). There is no ABI barrier. (A problem found during testing: libc compatibility
-is not enough — see the libasound symbol-versioning and libpng12 pitfalls in 01.)
+`h700-toolchain`). There is no ABI barrier. Testing also showed that libc compatibility
+is not enough. See the libasound symbol-versioning and libpng12 pitfalls in 01.
 
-## Old rg35xxplus port — git archaeology summary
+<a id="old-rg35xxplus-port--git-archaeology-summary"></a>
+
+## Old rg35xxplus port history
 
 - Last full commit at its canonical path: **`8cd78866`**
   (`git show 8cd78866:workspace/rg35xxplus/<path>`). Renamed to `workspace/_unmaintained/`
@@ -320,11 +340,12 @@ is not enough — see the libasound symbol-versioning and libpng12 pitfalls in 0
   (SDL_Renderer compositing, 32-bit, pre-shader APIs) is outdated. tg5040 was the source
   copied for this port.
 
-## Known hardware unknowns
+<a id="known-hardware-unknowns"></a>
 
-1. Real panel refresh rate — `SCREEN_FPS 60.0` is assumed, never measured.
+## Hardware facts still to check
+
+1. The real panel refresh rate is unknown. `SCREEN_FPS 60.0` is assumed and has never been measured.
 2. Exact stock `RGXX_MODEL` strings for the RG35XX family. (RG40XXH is now
    confirmed as `RG40xxH`, read from its StockMod `dmenu.bin`.)
-3. RG SP support is derived entirely from firmware analysis — never run on the
-   hardware. Panel geometry, stickless input, and the calibrated displaycal
+3. RG SP support is based entirely on firmware analysis. It has never been tested on the hardware. Panel geometry, stickless input, and the calibrated displaycal
    preset all need confirming on a real unit.

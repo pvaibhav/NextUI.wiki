@@ -1,14 +1,13 @@
-# 08 — Testing Status
+<a id="08--testing-status"></a>
+
+# 08. Testing status
 
 This is the main H700 test report. It records each test, its
-result, and the device used. It does not decide whether a test
-blocks Alpha, Beta, RC, or Release. Those decisions are in
+result, and the device used. It does not decide whether a test blocks Alpha, Beta, RC, or Release. Those requirements are in
 [09-roadmap](H700-port-09-Roadmap). Test details for each core are in
 [10-core-game-matrix](H700-port-10-Core-game-matrix).
 
-Results recorded through 2026-08-09. Build history: Alpha → `h700-beta1` →
-`h700-rc1`…`h700-rc8`. **`h700-rc8` is GM** (rebuild on the NextUI v6.14.0 commit to
-keep RetroAchievements working; see [09](H700-port-09-Roadmap#current-position)).
+Results are recorded through 2026-08-09. Builds progressed from Alpha to `h700-beta1`, then `h700-rc1` through `h700-rc8`. `h700-rc8` is the golden master. It was rebuilt on the NextUI v6.14.0 commit to keep RetroAchievements working. See [09](H700-port-09-Roadmap#current-position).
 
 ## Status and evidence rules
 
@@ -24,10 +23,11 @@ The H700 devices share one platform implementation, SoC, stock-OS integration, a
 core runtime. A passing shared-runtime test on one representative H700 device
 counts for the whole family. Repeat it on another model only when its panel geometry/rotation,
 lid, controls, connectors, firmware, or model-specific code differs. Also repeat it when evidence
-suggests a regression (a bug caused by a change) on a specific model. The named device supplied the test result. It does not
-limit support.
+suggests a regression (a bug caused by a change) on a specific model. The device column identifies where the test ran. It does not limit support.
 
-## Test fleet
+<a id="test-fleet"></a>
+
+## Test devices
 
 | Device | Evidence | Hardware coverage |
 |---|---|---|
@@ -50,9 +50,9 @@ limit support.
 
 | ID | Test | Status | Evidence/device | Result and notes |
 |---|---|---|---|---|
-| BOOT-01 | Cold boot to NextUI and 10+ reboot soak | ✅ | RG40XXV | Stable boot with reasonable startup time |
+| BOOT-01 | Cold boot to NextUI and at least 10 reboots | ✅ | RG40XXV | Stable boot with reasonable startup time |
 | BOOT-02 | Stock-card hijack with the required **old style** theme | ✅ | RG40XXV/RG34XXSP | `/mnt/mmc/dmenu.bin` launches NextUI from TF2 |
-| BOOT-03 | Limit on repeated launcher crashes | ➖ | Design / accepted | The code stops restarting the launcher after five crashes, then powers off. Deliberately causing this in an E2E test is not required for release of `h700-rc8` |
+| BOOT-03 | Limit on repeated launcher crashes | ➖ | Design / accepted | The code stops restarting the launcher after five crashes, then powers off. Deliberately causing this in an end-to-end test is not required for release of `h700-rc8` |
 | BOOT-04 | Remove `dmenu.bin` to restore stock boot | ➖ | Design inspection | Stock `dmenu_ln` cannot launch NextUI when the single hijack file is missing. There is no separate uninstall process |
 | BOOT-05 | Stock **MU style** theme behavior | ✅ | On-device observation | MU style bypasses `/mnt/mmc/dmenu.bin` and boots the stock/MU frontend; NextUI cannot show a warning in the shim |
 
@@ -79,7 +79,7 @@ limit support.
 | INPUT-04 | Rumble | ✅ | RG40XXV | `moto` on/off path works |
 | INPUT-05 | Bluetooth controller discovery, pairing, and attachment | ✅ | RG40XXV + DualSense | Discovers, pairs, trusts, connects, and provides an SDL joystick plus evdev. Five restart cycles created no duplicate daemon/attach processes |
 | INPUT-06 | Bluetooth controller button mapping | ⚠️ | DualSense/shared tg50x0 path | Attachment works, but raw button indices differ by controller and are not made consistent across platforms |
-| INPUT-07 | Built-in pad in third-party SDL apps (fixed layout, tagged GUID, built-in GameController mapping) | ⚠️ | RG SP (live + uinput clone with ±4096 sticks) | 15 buttons, 6 axes, 1 hat on GUID `…00016e01` with the built-in mapping. Every code reaches its table index. ESC and the MENU-tap `KEY_GOTO` pulse are dropped. L2/R2 go −32768↔32767 (GC 0↔32767) and rest at 0. `SDL_JOYSTICK_H700_FIXED_LAYOUT=0` restores the old layout, an `SDL_GAMECONTROLLERCONFIG` entry on the tagged GUID overrides the mapping, and state resyncs after `SYN_DROPPED`. Still to test: physical sticks on a stick model, plus Files and Bluetooth regression with a full build |
+| INPUT-07 | Built-in pad in third-party SDL apps with a fixed layout, tagged GUID, and built-in GameController mapping | ⚠️ | RG SP (live + uinput clone with ±4096 sticks) | 15 buttons, 6 axes, and 1 hat on GUID `…00016e01` with the built-in mapping. Every code reaches its table index. ESC and the MENU-tap `KEY_GOTO` pulse are dropped. L2/R2 range from −32768 to 32767, or 0 to 32767 through GameController, and rest at 0. `SDL_JOYSTICK_H700_FIXED_LAYOUT=0` restores the old layout, an `SDL_GAMECONTROLLERCONFIG` entry on the tagged GUID overrides the mapping, and state resyncs after `SYN_DROPPED`. Still to test: physical sticks on a stick model, plus Files and Bluetooth regression with a full build |
 
 ## Audio
 
@@ -119,15 +119,15 @@ See [10-core-game-matrix](H700-port-10-Core-game-matrix) for the record for each
 | ID | Test | Status | Evidence/device | Result and notes |
 |---|---|---|---|---|
 | GAME-01 | Browse, launch, play, menu, save/load, and clean exit | ✅ | RG40XXV, RG34XXSP | The main system pak/core flow works from start to finish |
-| GAME-02 | GB/GBC/GBA/FC/SFC gameplay smoke | ✅ | RG34XXSP | Tested games launch and play correctly |
+| GAME-02 | GB/GBC/GBA/FC/SFC basic gameplay tests | ✅ | RG34XXSP | Tested games launch and play correctly |
 | GAME-03 | MD/PicoDrive launch, gameplay, and Auto CPU | ✅ | RG34XXSP | The earlier slowdown near 480 MHz is fixed |
 | GAME-04 | PS1/PCSX-ReARMed launch and performance | ✅ | RG40XXV, RG34XXSP | A clean core rebuild fixed the outdated/corrupted packaged build |
-| GAME-05 | FBNeo happy path and missing-BIOS error path | ⚠️ | RG34XXSP | With the required BIOS, launch/play work. Without BIOS, the upstream core stops checking frontend input. MinArch cannot open the menu/exit |
-| GAME-06 | Remaining EXTRAS core smoke | ⚠️ | RG34XXSP (maintainer) | Tested and passed by the maintainer: A2600, mGBA, SMS, and Pico-8 (Fake-08). The other less common systems in [10](H700-port-10-Core-game-matrix) are untested by the maintainer; other users may have tested them. There are no specific bug reports so far. Testing is known to be incomplete. This does not block the merge |
+| GAME-05 | FBNeo with a valid BIOS and without the required BIOS | ⚠️ | RG34XXSP | With the required BIOS, launch/play work. Without BIOS, the upstream core stops checking frontend input. MinArch cannot open the menu or exit |
+| GAME-06 | Remaining EXTRAS basic core tests | ⚠️ | RG34XXSP (maintainer) | Tested and passed by the maintainer: A2600, mGBA, SMS, and Pico-8 (Fake-08). The other less common systems in [10](H700-port-10-Core-game-matrix) are untested by the maintainer; other users may have tested them. There are no specific bug reports so far. Testing is known to be incomplete. This does not block the merge |
 | PERF-01 | GBA/SNES full speed with vsync | ✅ | RG40XXV, tested RG34XXSP games | Full speed with no observed audio underruns |
 | PERF-02 | Frame pacing, tearing, and input latency | ✅ | RG40XXV | No visible issue during gameplay. This result comes from observation, not measurements |
 | PERF-03 | Manual CPU governor changes during play | ✅ | RG34XXSP | Powersave/performance changes do not stutter audio |
-| PERF-04 | Automatic governor load/frequency selection | ✅ | RG34XXSP | The MD Auto CPU regression (a bug caused by a change) is fixed |
+| PERF-04 | Automatic governor load/frequency selection | ✅ | RG34XXSP | The MD Auto CPU slowdown caused by a change is fixed |
 | PERF-05 | Auto governor full-range scaling | ✅ | Representative H700 device | With Auto selected, `scaling_max_freq` reaches the highest listed frequency (~1.5 GHz) and schedutil scales under load; no new performance, heat, or audio problems caused by changes were seen |
 
 ## Applications and device-specific hardware
@@ -157,16 +157,18 @@ See [10-core-game-matrix](H700-port-10-Core-game-matrix) for the record for each
 |---|---|---|---|---|
 | CAP-01 | FN1/FN2/HOME assignable pak actions | ➖ | RG XX hardware/platform API | RG XX devices have no dedicated buttons; Settings hides the assignment UI |
 | CAP-02 | Keep awake over USB data connection | ➖ | H700 platform API | `PLAT_isUSBConnected()` is a stub; charging-state power behavior is covered by POWER-04 |
-| LED-01 | RGB LEDs driven over the UART5 MCU | ✅ | RG40XXV | Tested from start to finish: raw frames light the L stick ring, and NextUI drives it with the seeded `0x440044` default after update. The second bank controls nothing on the V. This confirms `dev_num_leds = 1`. `/dev/ttyS5` is free (console and getty are on `ttyS0`) |
+| LED-01 | RGB LEDs driven over the UART5 MCU | ✅ | RG40XXV | Tested from start to finish: raw frames light the left stick ring, and NextUI drives it with the `0x440044` default set after update. The second bank controls nothing on the V. This confirms `dev_num_leds = 1`. `/dev/ttyS5` is free (console and getty are on `ttyS0`) |
 | LED-02 | Colour, brightness, all four effects | ✅ | RG40XXV | User-verified in LedControl |
 | LED-03 | Ambient Mode narrowed to Off/On | ✅ | RG40XXV | User-verified |
 | LED-04 | LedControl on a model without RGB | ✅ | RG34XXSP, RG28XX | Shows the "no RGB lights" screen, exits on B, and does not open `/dev/ttyS5` |
 | LED-05 | Speed control | ✅ | RG40XXV | Rainbow/Rainbow Multi take a continuous 0-255 speed byte and vary smoothly across the whole 0-4900 range. Breathe has only the three firmware rates (modes 2/3/4), so its Speed row divides the range into thirds, one for each rate. This is a known cosmetic quirk, not a defect |
 | LED-06 | tg5040 regression after `PLAT_getNumLeds` | ✅ | TrimUI Brick | Per-LED mapping is still correct. Each LED responded to its own mode change. In this path, a wrong count would write brightness 0 to the global `max_scale` and turn off every LED |
 | LED-07 | Ambient Mode UI when lights ≤2 / 0 | ✅ | RG40XXV, RG34XXSP | Ambient Mode appears on RG40XXV (≤2 lights, Off/On). Hidden on RG34XXSP (0 lights / no RGB) |
-| LED-01b | Two-bank models, bank order | ⚠️ | External users (RG40XX H / RG CubeXX class) | Only the right LED responds; the left cannot be changed. Likely caused by bank-order / `H700_LED_RIGHT_FIRST` mapping. Single-bank RG40XXV path (LED-01) remains Pass. **Accepted known bug** for the merge PR — the maintainer has no dual-bank device. Upstream decides whether to merge with the bug or wait for a fix |
+| LED-01b | Two-bank models, bank order | ⚠️ | External users (RG40XX H / RG CubeXX class) | Only the right LED responds; the left cannot be changed. Likely caused by bank-order / `H700_LED_RIGHT_FIRST` mapping. Single-bank RG40XXV path (LED-01) remains Pass. Accepted known bug for the merge PR. The maintainer has no dual-bank device. Upstream decides whether to merge with the bug or wait for a fix |
 
-## Test execution protocol
+<a id="test-execution-protocol"></a>
+
+## Run the tests
 
 - Candidate builds must record BUILD-01, BUILD-02, BUILD-03, and BUILD-04 against
   the actual build being promoted.

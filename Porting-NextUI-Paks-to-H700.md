@@ -42,7 +42,7 @@ command > "$LOGS_PATH/MyPak.txt" 2>&1
 
 Avoid `&>`, `[[ ... ]]`, arrays, `source`, brace expansion and other Bash-only syntax. Use Unix line endings. Put paths in quotes and keep executable permissions.
 
-A safe tool launcher is:
+This tool launcher is safe to use:
 
 ```sh
 #!/bin/sh
@@ -93,7 +93,7 @@ Stock OS does not include `curl`. NextUI includes a static build, puts it first 
 curl -fL "$URL"
 ```
 
-This is not:
+Do not hard-code the path:
 
 ```sh
 /usr/bin/curl -fL "$URL"
@@ -120,7 +120,9 @@ export LD_LIBRARY_PATH
 
 Check libraries loaded with `dlopen` as well as those listed by `ldd`. A missing library loaded at runtime can cause a failure with no error message.
 
-## 7. Handle H700 DEVICE SKUs
+<a id="7-handle-h700-device-skus"></a>
+
+## 7. Use DEVICE to identify the exact SKU
 
 There is one `h700` platform. `$DEVICE` gives the exact SKU, not a group of models:
 
@@ -144,7 +146,7 @@ SDL applications should keep NextUI's environment, including `SDL_ROTATION` on R
 
 ### Built-in controls in SDL
 
-From NextUI rc11, SDL gives the built-in controls the same numbers on every H700 model, and they are the TrimUI (`tg5040`) numbers:
+From NextUI rc11, SDL uses the same built-in control numbers on every H700 model. These match the TrimUI (`tg5040`) numbers:
 
 | SDL input | Button |
 |---|---|
@@ -177,11 +179,11 @@ Before rc11 the numbers depended on the model. On the RG SP, for example, A was 
   19000000010000000100000000016e01,ANBERNIC-keys,a:b1,b:b0,x:b3,y:b2,back:b6,start:b7,guide:b8,leftshoulder:b4,rightshoulder:b5,lefttrigger:a2,righttrigger:a5,leftx:a0,lefty:a1,rightx:a3,righty:a4,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,platform:Linux,
   ```
 
-- **Old mappings:** mappings for the old GUID `19000000010000000100000000010000` no longer match. Move them to the new GUID and the TrimUI numbers.
-- **gabagool:** the library's built-in H700 table still has the old numbers. Paks built on it need a gabagool update that uses its TrimUI mapping on H700.
-- **Reading `/dev/input/event*` directly:** nothing changes. The evdev key codes are the same as before.
+- Mappings for the old GUID `19000000010000000100000000010000` no longer match. Move them to the new GUID and the TrimUI numbers.
+- The gabagool library's built-in H700 table still has the old numbers. Paks built on it need a gabagool update that uses its TrimUI mapping on H700.
+- If you read `/dev/input/event*` directly, nothing changes. The evdev key codes are the same as before.
 
-To support older NextUI releases as well, check the pad's GUID. If it is `19000000010000000100000000016e01`, the new numbers apply; otherwise, the old ones do.
+To support older NextUI releases, check the pad's GUID. If it is `19000000010000000100000000016e01`, use the new numbers. Otherwise, use the old ones.
 
 Until a Pak is updated, this line in its `launch.sh` brings back the old numbers for that Pak only:
 
@@ -206,9 +208,11 @@ touch /tmp/poweroff    # or /tmp/reboot
 exit 0
 ```
 
-## 9. Minimum test pass
+<a id="9-minimum-test-pass"></a>
 
-Before advertising H700 support, test:
+## 9. Run the minimum tests for H700 support
+
+Before advertising H700 support, test at least the following:
 
 - launch and clean exit, including paths containing spaces;
 - whether saves and settings are kept;
