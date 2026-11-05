@@ -1,5 +1,10 @@
 # NextUI wiki
 
+Official NextUI supports Anbernic H700 devices in the RG XX family starting with [v6.15.0](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). Get official
+releases from [LoveRetro/NextUI](https://github.com/LoveRetro/NextUI/releases). This
+wiki belongs to pvaibhav/NextUI, the maintainer's experimental fork, and contains the H700
+port's developer notes and pre-merge history.
+
 ## User guides
 
 - [Install NextUI on Anbernic H700 handhelds](NextUI-for-Anbernic-H700-handhelds)

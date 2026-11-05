@@ -2,9 +2,20 @@
 
 ## About this port
 
-This is NextUI for Anbernic RG XX devices. It is based on NextUI 6.14.0. rc4 was not released publicly.
+This is NextUI for Anbernic RG XX devices. **Anbernic H700 support is part of official
+NextUI from [v6.15.0](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0).** Download official releases from
+[LoveRetro/NextUI](https://github.com/LoveRetro/NextUI/releases/latest). The official
+[installation guide](https://nextui.loveretro.games/getting-started/installation/) is
+the main reference; the steps below match the H700 section of the release's `README.txt`.
 
-**This port is not official yet.** Report bugs only in this GitHub repository or the #h700-stuff channel on Discord.
+This repository, pvaibhav/NextUI, is where the port was developed. It is now the
+maintainer's experimental fork. Its `v6.15.0-pvaibhav.N` releases add experimental
+features on top of official NextUI; use official releases if you want the stable build.
+
+Before the merge, this page described the fork's pre-release `h700-rcN`
+builds, which were based on NextUI 6.14.0. rc4 was not released publicly. The port was
+merged upstream as [LoveRetro/NextUI#807](https://github.com/LoveRetro/NextUI/pull/807)
+on 2026-10-02 UTC.
 
 <a id="which-devices-are-supported"></a>
 
@@ -36,13 +47,13 @@ You need:
 - The Anbernic stock OS that came with your handheld or [StockMod OS](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification/releases/tag/20260605), already running from your first SD card slot.
 - A second SD card for NextUI and your games.
 
-You can also use [BaseOS](https://github.com/pvaibhav/BaseOS/releases/tag/v1.1.0). It is a minimal, direct replacement for the stock OS. It boots in under 7 seconds and supports all features. BaseOS is **not** associated with NextUI. Using it is optional.
+You can also use [BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest). It is a minimal, direct replacement for the stock OS. It boots in under 7 seconds and supports all features. BaseOS is **not** associated with NextUI. Using it is optional. BaseOS's own README lists official NextUI v6.15.0 and later as supported. This guide first linked BaseOS v1.1.0.
 
 <a id="steps"></a>
 
 ### Install steps
 
-1. Use an empty SD card formatted as FAT32 or exFAT, with MBR partitions. Download the zip file and unzip its contents onto this card. This is your NextUI card.
+1. Use an empty SD card formatted as FAT32 or exFAT, with MBR partitions. Download the release's `-all.zip` or `-base.zip` file and unzip its contents onto this card. Leave the `MinUI.zip` inside it zipped; NextUI installs from it on first boot. This is your NextUI card.
 2. If you want, copy your games and BIOS files to the `Roms/` and `Bios/` folders now.
 
 The card should look like this:
@@ -67,7 +78,9 @@ If you already copied your games, they'll appear. If not, turn off your device. 
 
 ## Update NextUI
 
-Unzip the contents of `NextUI-xxx-h700-rcX-all.zip` onto your NextUI card. Overwrite or merge the existing files.
+Unzip the contents of the new release's `-all.zip` onto your NextUI card. Overwrite or merge the existing files. Pre-merge builds were named `NextUI-xxx-h700-rcX-all.zip`.
+
+For a minimal update, the release `README.txt` says to copy the new `MinUI.zip` to the root of the card without unzipping it.
 
 You can also use this terminal command:
 
@@ -77,13 +90,14 @@ You can also use this terminal command:
 
 ## Supported features
 
-Everything works except the following:
+See the [H700 port notes](H700-port) for supported features and known limits. Pak Store
+and the built-in updater were the two exceptions in the fork's pre-merge rc builds.
+This wiki has no H700 test result for Pak Store or the updater in official NextUI
+releases. Check the official NextUI release notes for their current status.
 
-* Pak Store
-* Updater
-
-These will be added for the final release.
+The fork's experimental releases bundle a separate Updater (pvaibhav) for fork
+builds only.
 
 ## Bug reports
 
-Report bugs on [NextUI Discord](https://discord.gg/HKd7wqZk3h) in the [h700-stuff channel](https://discord.com/channels/1347893601337737338/1524774502033002526), or open a GitHub issue. Use GitHub issues for repeatable bugs specific to NextUI on Anbernic. I do this as a hobby in my free time, so I cannot promise support. Reports about what works and what doesn't are helpful.
+For official NextUI releases, open a [LoveRetro/NextUI issue](https://github.com/LoveRetro/NextUI/issues), or ask on the [NextUI Discord](https://discord.gg/HKd7wqZk3h). The [h700-stuff channel](https://discord.com/channels/1347893601337737338/1524774502033002526) is where H700 testing happened during the port. Report problems that only happen with this fork's experimental releases as [pvaibhav/NextUI issues](https://github.com/pvaibhav/NextUI/issues). I do this as a hobby in my free time, so I cannot promise support. Reports about what works and what doesn't are helpful.

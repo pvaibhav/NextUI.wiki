@@ -1,6 +1,6 @@
 # Porting a NextUI Pak to H700
 
-H700 is the NextUI platform for the Anbernic RG XX family. This guide covers the changes you usually need to make an existing `tg5040` Pak work on H700.
+H700 is the NextUI platform for the Anbernic RG XX family. Official NextUI supports H700 starting with v6.15.0. This guide covers the changes you usually need to make an existing `tg5040` Pak work on H700.
 
 ## 1. Add the H700 package
 
@@ -146,7 +146,7 @@ SDL applications should keep NextUI's environment, including `SDL_ROTATION` on R
 
 ### Built-in controls in SDL
 
-From NextUI rc11, SDL uses the same built-in control numbers on every H700 model. These match the TrimUI (`tg5040`) numbers:
+SDL uses the same built-in control numbers on every H700 model starting with the fork's `h700-rc11` build. This also applies to official NextUI v6.15.0 and later. The merged build rejects SDL without this layout in `workspace/h700/makefile`. The numbers match TrimUI's `tg5040` layout:
 
 | SDL input | Button |
 |---|---|
@@ -170,7 +170,7 @@ This applies to apps that use NextUI's SDL, which NextUI's `LD_LIBRARY_PATH` sel
 
 SDL also recognises the built-in controls as a game controller, with the GUID `19000000010000000100000000016e01` and its own mapping. The mapping is positional, like SDL's own controller database: `a` is the bottom button, which is labelled B.
 
-Before rc11 the numbers depended on the model. On the RG SP, for example, A was button 3 and B was button 4. Paks written for those numbers get the wrong buttons from rc11 on. To update a Pak:
+In the fork's pre-merge builds before rc11, the numbers depended on the model. On the RG SP, for example, A was button 3 and B was button 4. Paks written for those numbers get the wrong buttons from rc11 on. To update a Pak:
 
 - **Raw button numbers** (`SDL_JoystickGetButton`, `SDL_JOYBUTTONDOWN`): use the TrimUI numbers on H700 too.
 - **SDL's controller support** (`SDL_GameController*`): nothing to change if the Pak follows SDL's positional convention. If it ships a TrimUI mapping where `a` is the button labelled A, add the same mapping for the H700 GUID. A mapping the Pak adds takes priority over the built-in one:
@@ -183,7 +183,7 @@ Before rc11 the numbers depended on the model. On the RG SP, for example, A was 
 - The gabagool library's built-in H700 table still has the old numbers. Paks built on it need a gabagool update that uses its TrimUI mapping on H700.
 - If you read `/dev/input/event*` directly, nothing changes. The evdev key codes are the same as before.
 
-To support older NextUI releases, check the pad's GUID. If it is `19000000010000000100000000016e01`, use the new numbers. Otherwise, use the old ones.
+To support the older pre-merge H700 builds, check the pad's GUID. If it is `19000000010000000100000000016e01`, use the new numbers. Otherwise, use the old ones.
 
 Until a Pak is updated, this line in its `launch.sh` brings back the old numbers for that Pak only:
 
@@ -224,4 +224,4 @@ Before advertising H700 support, test at least the following:
 - RG28XX rotation or CubeXX layout if the Pak draws its own UI;
 - HDMI if the application sets up the display itself.
 
-For the general Pak format and standard MinArch launcher code, see [PAKS.md](https://github.com/pvaibhav/NextUI/blob/h700/PAKS.md).
+For the general Pak format and standard MinArch launcher code, see [PAKS.md](https://github.com/LoveRetro/NextUI/blob/main/PAKS.md) in official NextUI. This link used to point at the fork's `h700` development branch. The official copy is maintained now that the port is merged.

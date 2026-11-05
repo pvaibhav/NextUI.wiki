@@ -3,7 +3,7 @@
 # 05. Audio
 
 This chapter explains how H700 audio works, the choices made, and the diagnostic
-evidence. The maintained test report is
+evidence. The pre-merge test record is
 [08. Testing status](H700-port-08-Testing-status). Release requirements and work left
 for later are in [09. Roadmap](H700-port-09-Roadmap).
 
@@ -54,8 +54,11 @@ that exist on the target, prefer dlopen over cross-linking.
   reversed scale**, so the code writes `100 - val` percent. Listening tests confirmed
   that this is correct. The control's TLV metadata is wrong, so do not trust `amixer`
   ranges here. `lineout volume` is a secondary control.
-- Mute turns the `SPK` switch off and saves and restores the volume, because H700
-  has no `/sys/class/speaker/mute`. The settings app enables the mute toggle.
+- H700 has no `/sys/class/speaker/mute` and no Fn mute switch. Setting volume 0
+  turns the `SPK` and `LINEOUT` switches off, and any other level turns them on.
+  Settings hides the FN-switch mute toggle menu on H700.
+  `hasMuteToggle()` is true only for tg5040 and tg5050, in both `h700-rc8` and the
+  merged code.
 - Early test evidence: on RG40XXV and RG34XXSP, the volume UI and the audible level
   behaved as intended across the whole range from mute to 100%.
 - On suspend, the `suspend` script saves the full mixer state with `alsactl store`

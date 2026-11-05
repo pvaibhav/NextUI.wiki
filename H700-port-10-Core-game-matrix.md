@@ -8,7 +8,9 @@ It records what was tested, issues that can be reproduced, and device-specific d
 [09-roadmap](H700-port-09-Roadmap) sets the requirements for each release stage. The first tests are on
 RG34XXSP (720×480). Add RG40XXV and other RG XX results where behavior differs.
 
-The existing results predate the full test procedure below. An initial Pass means launch and gameplay were reported to work. It does not mean every step was repeated for that system.
+These results come from the fork's pre-merge builds through 2026-07-20.
+The tests have not been re-run on official NextUI v6.15.0. The existing results also predate the
+full test procedure below. An initial Pass means launch and gameplay were reported to work. It does not mean every step was repeated for that system.
 
 ✅ Passed. ⚠️ Launches or reaches the core but has an issue. ⬜ Untested.
 

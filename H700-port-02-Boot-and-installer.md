@@ -3,7 +3,7 @@
 # 02. Boot, installer, and SD card layout
 
 A guide to stock boot, how NextUI takes over, storage rules, the installer,
-and the runtime launcher. Current tests are in [08](H700-port-08-Testing-status); lifecycle
+and the runtime launcher. The pre-merge test record is in [08](H700-port-08-Testing-status); lifecycle
 requirements are in [09](H700-port-09-Roadmap).
 
 ## How NextUI takes over the stock OS (no reflash, fully reversible)
@@ -11,9 +11,17 @@ requirements are in [09](H700-port-09-Roadmap).
 The stock launcher wrapper `/mnt/vendor/ctrl/dmenu_ln` prefers **`/mnt/mmc/dmenu.bin`**
 (the FAT32 ROMs partition of the boot SD, TF1) over the built-in frontend (verified,
 full chain in 00). Putting our own `dmenu.bin` there takes over boot. Deleting it restores
-pure stock. This shipped as designed and is all that installing or uninstalling changes on TF1.
-The rollback rule is simple: when that file is absent, `dmenu_ln` cannot select
+pure stock. `dmenu.bin` is the only file the install puts on TF1, and the only file
+uninstalling needs to remove. While it is installed, the shim also writes a boot log,
+`nextui-h700.log`, next to it on each boot. See [SD card layout](#sd-card-layout-tf1-stays-stock-nextui-lives-on-tf2).
+Stock boot ignores that file, and it can be deleted with `dmenu.bin`.
+When `dmenu.bin` is absent, `dmenu_ln` cannot select
 NextUI. BOOT-04 records the related design check. 09 defines its release requirements.
+
+This takeover applies to the stock OS and StockMod. BaseOS does not use `dmenu.bin`.
+Its own `frontend-session` mounts the NextUI card, runs pending `MinUI.zip`/`*.pakz`
+installers, and starts `.system/h700/paks/MinUI.pak/launch.sh` directly. BaseOS documents this in
+`docs/01-rootfs-and-init.md`. The boot shim described below does not run on BaseOS.
 
 ```
 stock boot:  systemd launcher.service → launcher.sh → loadapp.sh → dmenu_ln
@@ -47,19 +55,26 @@ Treat the splash as a precaution that cannot run unless stock's `dmenu_ln` logic
 ## SD card layout
 
 The port follows the project owner's storage rules:
-- Routine installation and updates write only `dmenu.bin` on TF1's user-visible FAT
-  partition. The policy forbids writes to stock partitions p1–p7, including bootlogo
+- Routine installation and updates write only to TF1's user-visible FAT partition
+  (`/mnt/mmc`, p8). The policy forbids writes to stock partitions p1–p7, including bootlogo
   replacement, DTB Panel-Fix writes, and apt installs, except for the optional tool below.
-  Both writers of `dmenu.bin`, `install/update.sh` and the launch.sh self-heal,
-  check `mountpoint -q /mnt/mmc` **and** `cmp -s`. They write only when TF1 is mounted
-  and the content differs.
+  The port writes two files on p8:
+  - `dmenu.bin`. Both writers, `install/update.sh` and the launch-time self-heal in
+    `h700_prepare_stock_os` (`skeleton/SYSTEM/h700/bin/h700-init.sh`), check
+    `mountpoint -q /mnt/mmc` **and** `cmp -s`. They write only when TF1 is mounted
+    and the content differs.
+  - The boot log `nextui-h700.log`. [`boot/boot.sh`](https://github.com/pvaibhav/NextUI/blob/990b85df/workspace/h700/boot/boot.sh#L9-L16)
+    uses `/tmp/nextui-h700.log` unless `/mnt/mmc` is a mountpoint. When it is mounted,
+    the shim truncates `/mnt/mmc/nextui-h700.log` on every boot and appends its own
+    messages plus the output of the installer (`.tmp_update/h700.sh`) and `install.sh`.
+    The file is therefore rewritten on each boot, but it does not grow across boots.
   - **One allowed exception**: the optional `Bootlogo.pak` tool (EXTRAS, see 03)
     writes `bootlogo.bmp` on the vfat boot-resource partition `mmcblk0p2`, the same
     mechanism the old port used at install time, but here only on an explicit user
     action inside the pak, never automatically. Before the first overwrite, it copies
     the stock logo into the pak's preset folder as `original.bmp`. This lets users
-    restore the stock look from the pak at any time. The installer/boot shim remain
-    write-free on p1–p7.
+    restore the stock look from the pak at any time. The installer and boot shim
+    never write to p1–p7.
 - **TF2 = NextUI's card** (`/dev/mmcblk1p1`): `.system`, `.tmp_update`, `.userdata`,
   Bios, Roms, Saves. FAT32 recommended; the shim also tries exfat and `-t auto` as
   fallbacks. Kernel 4.9 has no native exfat support, so exfat works only if the
@@ -86,8 +101,9 @@ Main implementation details (`boot/boot.sh`):
 - `trap '' USR1` keeps the shim alive when stock `launcher.sh stop` sends SIGUSR1.
 - The shim finds the payload offset with `grep -na '^BINARY' "$0" | cut -d: -f1 | head -1`.
   It uses `head`, not `tail`, because the script's own grep line would otherwise match last.
-- Logs to `/tmp/nextui-h700.log` by default; only writes a log to TF1 if it is a real
-  mountpoint, clearing it each boot (so it cannot keep growing on the stock card).
+- Logs to `/tmp/nextui-h700.log` by default. If `/mnt/mmc` is a real mountpoint, it
+  logs to `/mnt/mmc/nextui-h700.log` instead and clears that file each boot, so it
+  cannot keep growing on the stock card. This is the one TF1 write besides `dmenu.bin`.
 - The splash renderer `fbsplash` (`boot/fbsplash.c`, ~180 lines) mmaps `/dev/fb0` and renders
   text with a built-in 5×7 bitmap font. It is statically bundled and safe for early
   boot; the shim extracts the embedded payload before running it. Messages:
@@ -126,7 +142,11 @@ Main implementation details (`boot/boot.sh`):
 
 ## Runtime launcher in `MinUI.pak/launch.sh`
 
-What the shipped script does (`skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, ~225 lines):
+The merged launcher, `skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, has about 170
+lines. Since `h700-rc9`, commit `90a566b4`, it calls stock-OS setup functions in
+`skeleton/SYSTEM/h700/bin/h700-init.sh`. Through `h700-gm`, those steps were inline
+in a launcher of about 225 lines. The merged launcher does the following:
+
 - Runs `export PLATFORM=h700`, exports paths, and creates the `/mnt/SDCARD` compatibility symlink.
 - For device detection, the launcher sources `h700-device.sh`, which reads
   `RGXX_MODEL` from stock `dmenu.bin` and exports exact `DEVICE` SKU tokens
@@ -135,12 +155,17 @@ What the shipped script does (`skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, ~
   `RGXX_MODEL` is scrape/display only; behavior depends on `DEVICE`.
 - Sets `LD_LIBRARY_PATH=$SYSTEM_PATH/lib:...` so our SDL2 loads first.
 - The launcher sets these graphics, audio, and input environment variables: `SDL_VIDEODRIVER=mali`,
-  `SDL_AUDIODRIVER=alsa`, `SDL_JOYSTICK_DISABLE_UDEV=1`, and `SDL_ROTATION=1` when
-  `DEVICE=rg28xx`.
-- Kills/stops stock services we replace: `brightCtrl.bin`, `cexpert`, NetworkManager;
-  writes a `/run/systemd/logind.conf.d/nextui-h700.conf` drop-in with
+  `SDL_AUDIODRIVER=alsa`, `SDL_JOYSTICK_DISABLE_UDEV=1`, `SDL_HIDAPI_JOYSTICK_DISABLE_UDEV=1`,
+  `SDL_VIDEO_EGL_DRIVER`/`SDL_VIDEO_GL_DRIVER` (the first stock EGL/GLES library found),
+  `CURL_CA_BUNDLE`, and `SDL_ROTATION=1` when `DEVICE=rg28xx`.
+- Kills/stops stock services we replace: `brightCtrl.bin`, `cexpert`, NetworkManager.
+  If `loginctl show-logind` works (stock OS and StockMod), it writes a
+  `/run/systemd/logind.conf.d/nextui-h700.conf` drop-in with
   `HandlePowerKey=ignore` + `HandlePowerKeyLongPress=ignore` and restarts logind (so
-  systemd does not handle the power button at the same time).
+  systemd does not handle the power button at the same time). BaseOS has no logind,
+  so that step does nothing there.
+- Writes `1` to `work_led` so the power LED stays lit while NextUI runs (from
+  `h700-rc9`; earlier builds wrote `0`, see 00).
 - Starts `keymon.elf`, `batmon.elf`, and `audiomon.elf`, then initializes WiFi and
   Bluetooth according to settings (07). It runs boot hooks, then the standard
   crash-restart loop around `nextui.elf` and `/tmp/next` chaining.
@@ -148,9 +173,13 @@ What the shipped script does (`skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, ~
   `poweroff_next`; `/tmp/reboot` invokes `reboot_next`. Each falls back to plain
   `poweroff`/`reboot` if the tool exits non-zero. Bare systemd `poweroff` is not
   enough on this PMIC. See 06.
-- Crash-loop handling: after 5 consecutive `nextui.elf` crashes, the loop logs the
-  crash limit, removes `/tmp/nextui_exec`, and falls through to poweroff. H700 does
-  not ship an automatic WiFi/SSH rescue path in the release runtime.
+- The loop runs `nextui.elf` again for as long as `/tmp/nextui_exec`
+  exists, and logs each start and exit code to `launch.txt`. A crash leaves that file
+  in place, so the launcher restarts. A normal power-off removes it in
+  `PLAT_powerOff`. Through `h700-gm`, the loop also counted crashes. After 5 in a row,
+  it logged the limit, removed `/tmp/nextui_exec`, and powered off. `h700-rc9`
+  (`c0456496`) removed that limit after upstream review. H700 does not ship an
+  automatic WiFi/SSH rescue path in the release runtime.
 
 <a id="maintainer-development-loop"></a>
 
@@ -159,7 +188,9 @@ What the shipped script does (`skeleton/SYSTEM/h700/paks/MinUI.pak/launch.sh`, ~
 - The stock OS runs sshd with a full Ubuntu userland. After the first install, copy
   freshly built `.elf` files into `.system/h700/bin` and restart the launch loop;
   routine changes do not require moving SD cards.
-- The crash loop has a limit and writes its diagnostics before powering off. Get logs
-  from TF2, or use stock SSH while the device is already reachable.
+- The launcher restarts `nextui.elf` after each crash and logs every exit code to
+  `.userdata/h700/logs/launch.txt` on TF2. Builds through `h700-gm` instead powered off
+  after five crashes. Get logs from TF2, or use stock SSH while the device is already
+  reachable.
 - Test the self-extracting shim and installer as separate layers: the shim handles early
   mount/repair/fallback, while `.tmp_update/h700.sh` handles the update.

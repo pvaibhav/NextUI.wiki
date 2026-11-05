@@ -3,7 +3,7 @@
 # 06. Power, sleep, battery, and lid
 
 This page explains H700 power management: how the platform behaves, the code
-choices, what went wrong, and what to check. The current test evidence and device
+choices, what went wrong, and what to check. The pre-merge test evidence and device
 results are in [08-testing-status](H700-port-08-Testing-status#power-sleep-and-battery).
 Stage requirements and accepted behavior are in [09-roadmap](H700-port-09-Roadmap).
 
@@ -37,7 +37,9 @@ found and fixed:
      9–10 s to close it on wake (`SND_quit` inside `SND_resetAudio`).
 
    Fix: `PWR_enterSleep` now calls `SND_quit()`, which closes the healthy PCM
-   *before* suspend, so wake only needs to reopen it. The script now splits resume
+   *before* suspend, so wake only needs to reopen it. Since `h700-rc9` (`fa86a2a5`)
+   this requires `SND_CLOSE_ON_SLEEP`, which only H700 defines. Other platforms
+   keep pausing audio. The script now splits resume
    work into two parts. `after_sync` runs alsactl and syncsettings and must finish
    before the script exits. `after_async &` restarts WiFi/BT and runs the hooks in
    the background. Measured time from wake to response is about 0.5–1.2 s. Audio
@@ -71,11 +73,14 @@ As shipped, sleep has two layers, as on tg5040:
 1. **Screen-off light sleep.** `PLAT_enableBacklight(0)` sets raw brightness to 0
    through the `/dev/disp` ioctl, blanks the framebuffer through
    `/sys/class/graphics/fb0/blank`, and turns `work_led` off. The governor switches
-   to powersave.
+   to powersave. The `work_led` write is from `h700-rc9`; through `h700-gm` this call
+   turned the LED **on** for sleep (00). Since `h700-rc9`, HDMI sleep also calls
+   `PLAT_enableBacklight`, which then changes only the LED.
 2. **Deep sleep.** `PLAT_supportsDeepSleep()=1`, and the generic
    `PLAT_deepSleep()` runs `skeleton/SYSTEM/h700/bin/suspend`:
-   - `before()` saves the mixer state with `alsactl store`, stops bluetoothd and
-     wpa_supplicant, and runs the `pre-sleep.d` hooks.
+   - `before()` turns off `work_led` and the RGB LED MCU rail (`mcu_pwr`), runs the
+     `pre-sleep.d` hooks, saves the mixer state with `alsactl store`, and stops
+     bluetoothd and wpa_supplicant.
    - If the SP-only `axp2202-battery/os_sleep` attribute exists, the script writes
      stock's saved Super Standby value (`16`) before every attempt. The vendor driver
      treats any non-zero value the same way, but matching stock keeps the code easy
@@ -85,10 +90,14 @@ As shipped, sleep has two layers, as on tg5040:
    - The script runs `echo mem > /sys/power/state` in a retry loop of 5 tries. It
      uses the tg5040-style workaround for false failures: if the device was asleep
      for more than 5 s, a write that looks failed counts as success.
-   - `after_sync()` runs before the script exits. It restores the mixer with
-     `alsactl restore` and runs **`syncsettings.elf`**, which reapplies volume,
-     brightness, color temperature, contrast, saturation, exposure, **and the
-     displaycal gamma LUT**. The panel does lose this state across suspend. This step
+   - If the lid is still closed after a successful wake (`hallkey` reads `0`), the
+     script suspends again instead of returning. See the lid section below.
+   - `after_sync()` runs before the script exits. It turns `work_led` and `mcu_pwr`
+     back on, restores the mixer with
+     `alsactl restore`, and runs **`syncsettings.elf`**, which reapplies volume,
+     brightness, color temperature, **and the displaycal gamma LUT**. It also calls the
+     contrast, saturation and exposure setters, which do nothing on H700 since
+     `h700-rc9` (03). The panel loses the display settings across suspend. This step
      must finish before the script exits, because the caller reinitializes ALSA as
      soon as `system()` returns. Running alsactl restore at the same time stalls ALSA
      initialization.
@@ -96,8 +105,9 @@ As shipped, sleep has two layers, as on tg5040:
      services, then runs the `post-resume.d` hooks. This takes about 5 s, so it must
      not delay the script's exit. Otherwise, the caller cannot handle input for that
      long.
-   - The script skips systemd on purpose and writes to sysfs directly. When logind
-     is present, launch.sh makes a best-effort attempt to install a drop-in
+   - The script skips systemd on purpose and writes to sysfs directly, so it works the
+     same on BaseOS, which has no systemd. When logind
+     is present (stock OS and StockMod), launch.sh makes a best-effort attempt to install a drop-in
      (`HandlePowerKey=ignore`, `HandlePowerKeyLongPress=ignore`) and restarts logind,
      so logind does not handle the power key (02).
 
@@ -129,22 +139,32 @@ in the [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates).
 
 ## Battery
 
-- `PLAT_getBatteryStatus` reads `axp2202-battery/capacity` and `axp2202-usb/online`,
-  and shared code maps the level into broad groups. H700 uses the USB `online` value
-  directly. Unlike tg5040, it does not also require a positive `time_to_full_now`.
-  The recorded RG34XXSP evidence is in POWER-04 and POWER-05. One observation after
+- `PLAT_getBatteryStatus` reads `axp2202-battery/capacity`, `axp2202-usb/online`
+  and `axp2202-battery/time_to_full_now`, and shared code maps the level into broad
+  groups. Since `h700-rc9` (`7e641b76`), H700 reports charging only when USB `online`
+  is 1 **and** `time_to_full_now` is positive, as tg5040 does. The commit cites the
+  RG SP, which reports a positive time-to-full while charging. Through `h700-gm`, H700
+  used the USB `online` value alone, so USB power always counted as charging.
+  The recorded RG34XXSP evidence in POWER-04 and POWER-05 is from the earlier rule. One observation after
   a long suspend found the top-right battery icon and the Battery pak temporarily out
   of sync, although a fresh boot reported a reasonable level. Check for a stale
   cached value or a gap in polling after a long suspend.
-- **"Keep awake over USB" is not supported** (upstream #783).
-  `PLAT_isUSBConnected()` is a stub that returns 0, and the Settings toggle remains
-  tg5040-only. Charging already blocks deep sleep through `is_charging`. Keep-awake
-  for USB gadget or data connections is not implemented.
+- **"Keep awake over USB"** (upstream #783). Through `h700-gm`,
+  `PLAT_isUSBConnected()` was a stub that returned 0, and the Settings toggle was
+  tg5040-only. Since `h700-rc9` (`53f704cb`), `PLAT_isUSBConnected()` returns 1 when a
+  USB device controller under `/sys/class/udc/*/state` reads `configured`, the same
+  check as tg5040, and Settings shows "Keep awake over USB" on H700. The commit cites
+  the RG SP, whose controller reports `configured` when connected to a computer.
+  [CAP-02](H700-port-08-Testing-status#capability-boundaries) records the rc8 state;
+  no H700 test of the new setting is recorded.
 - While charging, lid or power-key sleep reaches only screen-off light sleep. This
   matches the shared `PWR_waitForWake()` behavior: the charging check deliberately
   skips `PWR_deepSleep()` and checks again a minute later. This is shared product
   behavior, not a failed suspend attempt or an H700-specific override. See POWER-04
-  and the [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates).
+  and the [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates). Since the
+  `h700-rc9` charging rule above, a device on USB power whose `time_to_full_now` is 0
+  (for example, a full battery) no longer counts as charging, so this check no longer
+  blocks deep sleep for it. No test of that case is recorded.
 - Richer metrics (`time_to_empty_now`, `voltage_now`, `temp`, and `charge_counter`)
   are available for future batmon extensions. The code does not use them.
 - Standby drain: [POWER-06](H700-port-08-Testing-status#power-sleep-and-battery) is
@@ -155,8 +175,9 @@ in the [roadmap](H700-port-09-Roadmap#accepted-behavior-and-non-gates).
 ## Power off / reboot
 
 The launch loop watches for sentinel files. `/tmp/poweroff` runs `poweroff_next`,
-and `/tmp/reboot` runs `reboot_next`. Each falls back to the plain busybox/systemd
-command if the tool exits non-zero. u-boot and the stock firmware handle charging
+and `/tmp/reboot` runs `reboot_next`. Each falls back to the plain `poweroff` or
+`reboot` command if the tool exits non-zero. That command is systemd's on the stock
+OS and StockMod, and BaseOS's own shutdown wrapper on BaseOS. u-boot and the stock firmware handle charging
 while the device is off, before our boot hijack runs, and we leave that untouched.
 
 ### The AXP2202 needs an explicit software power-off
@@ -208,8 +229,10 @@ default and controls the battery-only powered-off case. Leave it alone.
   and `/proc/*/fd` both name the resolved path, so tg5040's string comparisons
   against `/mnt/SDCARD` would never match here.
 - **No global process kill.** tg5040 sends SIGTERM and SIGKILL to every pid before
-  powering off. On the base OS, `/etc/inittab` has
-  `::respawn:/sbin/nextui-session`, so killing launch.sh starts a *new* frontend that
+  powering off. On BaseOS, BusyBox init respawns the
+  frontend session from `/etc/inittab`. This does not apply to the stock OS or StockMod. The entry was `::respawn:/sbin/nextui-session` in BaseOS
+  v1.1.0 and became `::respawn:/sbin/frontend-session` in later releases, after BaseOS
+  commit `5d33a22`. Killing launch.sh there starts a *new* frontend that
   races the shutdown. That race is the exact failure this tool fixes. The PMIC cuts
   all power at once, so no processes need to be cleaned up first.
   `CFG_getPowerOffProtection()` controls whether the tool runs a sync, swapoff, and

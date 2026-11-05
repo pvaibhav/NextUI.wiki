@@ -4,7 +4,7 @@
 
 This page explains H700 connectivity: how the stock services fit in, which component
 runs each service, why the port made its choices, and how to diagnose problems.
-Current test evidence and device results are in
+Pre-merge test evidence and device results are in
 [08-testing-status](H700-port-08-Testing-status#network-and-online-features), with
 Bluetooth audio under [Audio](H700-port-08-Testing-status#audio). Lifecycle decisions
 are in [09-roadmap](H700-port-09-Roadmap).
@@ -13,7 +13,10 @@ are in [09-roadmap](H700-port-09-Roadmap).
 
 ## Hardware and stock OS facts
 
-These facts were verified on the device. 00 has the details.
+These facts were verified on the device with the Anbernic stock OS. 00 has the details.
+StockMod uses the same stock services. BaseOS uses BusyBox `udhcpc` for DHCP
+and `systemctl`/`setBluetooth.sh` compatibility scripts for the calls NextUI makes.
+BaseOS documents these in `docs/01-rootfs-and-init.md`.
 
 - WiFi uses a Realtek RTL8821CS over SDIO, with the `8821cs` driver and the `wlan0`
   interface. Link state is in `/sys/class/net/wlan0/operstate`.
@@ -39,21 +42,34 @@ How `skeleton/SYSTEM/h700/etc/wifi/wifi_init.sh` and its helpers work:
 - **Credentials are saved.** `wpa_supplicant.conf` lives at
   `$USERDATA_PATH/wifi/wpa_supplicant.conf` on the SD card, with `update_config=1`.
   An early version kept it in tmpfs and lost networks on reboot.
-- **DHCP.** Ubuntu has no udhcpc, so the script uses `dhclient`, with udhcpc as a
-  fallback if someone ships it. A generated `wpa_action` script, registered with
+- **wlan0 wait.** Since `h700-rc10` (`2218a46b`), `wifi_init.sh start` waits up to
+  25 s for `wlan0` before starting the supplicant, because BaseOS can bring the
+  interface up a few seconds after the frontend starts. launch.sh runs it in the
+  background, so the wait does not delay the UI.
+- **DHCP.** Ubuntu (stock OS and StockMod) has no udhcpc, so the script uses `dhclient` when it exists
+  and falls back to `udhcpc` otherwise. BaseOS's DHCP client is BusyBox `udhcpc`
+  (BaseOS `docs/05-runtime-power-network.md`), so the fallback runs there. A generated `wpa_action` script, registered with
   `wpa_cli -a`, handles reconnects. On `CONNECTED`, it runs `dhclient -r` and
   `dhclient -nw`. Switching networks therefore runs DISCOVER again instead of keeping
   an old lease.
 - Teardown uses both `systemctl stop wpa_supplicant …` *and* `killall`, to make sure
   the process stops.
-- For `rfkill`, h700 builds its own minimal `/dev/rfkill` ioctl tool (03).
+- The scripts call the OS `rfkill` command. Through `h700-gm`, h700 shipped its own
+  minimal `/dev/rfkill` ioctl tool; `h700-rc9` removed it because stock OS, StockMod
+  and BaseOS all provide `rfkill` (03).
+- **Saved networks after reboot.** Through `h700-rc9`, Settings saved to
+  `.userdata/msettings.bin` while NextUI read `.userdata/h700/msettings.bin`. On H700,
+  toggling WiFi in Settings also used a different saved-network file, so networks
+  could look forgotten after reboot or sleep. `h700-rc10` (`06b8fb0a`) fixed the path
+  on all platforms.
 
 WiFi does not survive `mem` suspend on its own. The suspend script stops the WiFi
 stack in `before()` and restarts it in `after_async()` (06). NET-02 records the
 resulting resume behavior.
 
-RetroAchievements uses this connection path, and NET-03 holds its current evidence.
-Pak Store and OTA are separate product scope. Their recorded status and decisions
+RetroAchievements uses this connection path, and NET-03 holds its recorded evidence.
+Pak Store and OTA updates were outside the port's own scope. The test record has
+no H700 results for them in NET-04 or NET-05. Their recorded status and decisions
 are in the [test report](H700-port-08-Testing-status#network-and-online-features)
 and the [roadmap](H700-port-09-Roadmap#stretch-goals-and-out-of-scope-work).
 

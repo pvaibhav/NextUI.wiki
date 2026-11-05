@@ -4,12 +4,20 @@
 
 These pages explain how the H700 platform works, the reasons for its design, and the test results. They are for people working on NextUI itself. To install and use NextUI on a handheld, see [NextUI for Anbernic H700 handhelds](NextUI-for-Anbernic-H700-handhelds). For community Paks, see [Porting NextUI Paks to H700](Porting-NextUI-Paks-to-H700).
 
-The goal is to run NextUI on the Anbernic RG XX line with the Allwinner H700 chip and the same features as the TrimUI Brick (`tg5040`). These include displaycal, WiFi, Bluetooth, and full sleep support. NextUI installs over the stock Anbernic OS without reflashing. You can fully undo the installation.
+The goal is to run NextUI on the Anbernic RG XX line with the Allwinner H700 chip and the same features as the TrimUI Brick (`tg5040`). These include displaycal, WiFi, Bluetooth, and full sleep support. NextUI installs over the stock Anbernic OS or StockMod without reflashing, and you can fully undo the installation. It also runs on BaseOS, a separate replacement OS that starts NextUI directly.
 
-`h700-rc8` is the golden master, the build chosen for the upstream merge PR. See [09](H700-port-09-Roadmap) for the requirements at each stage and [08](H700-port-08-Testing-status) for
-current test evidence.
+**H700 support is official from NextUI v6.15.0.** The port merged as
+[LoveRetro/NextUI#807](https://github.com/LoveRetro/NextUI/pull/807) on 2026-10-02 UTC, with squash commit
+`fb6a4113`. H700 support ships in official NextUI from [v6.15.0](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0); get
+releases from [LoveRetro/NextUI](https://github.com/LoveRetro/NextUI/releases).
+pvaibhav/NextUI is now the maintainer's experimental fork.
 
-Documents 00–07 are the maintainer reference. They record lasting facts, how the system works, design decisions, failure causes, troubleshooting steps, and lessons for future platform ports. They may explain how a fact was checked. Keep current release status in documents 08–10, which record tests, release plans, and which cores have been tested.
+During development, the fork published pre-release builds based on NextUI
+6.14. `h700-rc8` (2026-08-09) was chosen as the golden master for the merge PR, and
+upstream review then added `h700-rc9` to `h700-rc11`. See [09](H700-port-09-Roadmap) for that
+history and [08](H700-port-08-Testing-status) for the pre-merge test record.
+
+Documents 00–07 are the maintainer reference. They record lasting facts, how the system works, design decisions, failure causes, troubleshooting steps, and lessons for future platform ports. They may explain how a fact was checked. Unless a page names an older tag, it describes the merged code at `fb6a4113`, close to `h700-rc11`. Documents 08–10 contain release status, release plans, test evidence, and core test coverage. Those records are from the pre-merge builds.
 
 ## Documents
 
@@ -23,8 +31,8 @@ Documents 00–07 are the maintainer reference. They record lasting facts, how t
 | [05-audio](H700-port-05-Audio) | Knowledge base | How ALSA works, the symbol-versioning problem, routing, Bluetooth audio, and sample-rate limits |
 | [06-power-sleep-battery](H700-port-06-Power-sleep-battery) | Knowledge base | How sleep works and what went wrong, lid behavior, charging behavior, battery facts, and governors |
 | [07-wifi-bluetooth](H700-port-07-WiFi-Bluetooth) | Knowledge base | Stock components, what NextUI controls, start/stop scripts, and ways to find problems |
-| [08-testing-status](H700-port-08-Testing-status) | Test record | Fixed test IDs, current results, devices tested, and details for each model |
-| [09-roadmap](H700-port-09-Roadmap) | Release rules | Requirements for Alpha 1/2/3, Beta, RC, and Release; deferred work, future work, improvements, and stretch goals |
+| [08-testing-status](H700-port-08-Testing-status) | Test record | Fixed test IDs, pre-merge results (mostly `h700-rc8`), devices tested, and details for each model |
+| [09-roadmap](H700-port-09-Roadmap) | Release rules | Official status, then the pre-merge requirements for Alpha 1/2/3, Beta, RC, and Release; deferred work, future work, improvements, and stretch goals |
 | [10-core-game-matrix](H700-port-10-Core-game-matrix) | Test record | Evidence for each system/core/game and emulator bugs behind the GAME test rows |
 
 <a id="architecture-in-one-paragraph"></a>
@@ -38,9 +46,13 @@ Binaries built with its glibc can run with newer glibc versions. The image inclu
 (`JohnnyonFlame/SDL-malifbdev-rot`) for the Mali blob's fbdev EGL winsys.
 NextUI's shared `generic_video.c`/`generic_wifi.c`/`generic_bt.c` run unchanged.
 
-Putting one `dmenu.bin` file on the stock card's FAT partition takes over boot. NextUI
+On the stock OS and StockMod, putting one `dmenu.bin` file on the stock card's FAT
+partition takes over boot. The boot shim also writes its log there. NextUI
 itself stays entirely on TF2. It uses the stock Ubuntu tools and libraries:
 systemd, timedatectl, dhclient, firmware-provided BlueZ, and stock unzip. It does not bundle a separate userland.
+BaseOS has no Ubuntu userland or systemd. It starts NextUI's launcher itself and
+provides BusyBox tools plus small `systemctl`/`timedatectl` compatibility scripts, so the
+same NextUI scripts run there.
 
 <a id="key-decisions--outcome-register"></a>
 
@@ -61,7 +73,7 @@ systemd, timedatectl, dhclient, firmware-provided BlueZ, and stock unzip. It doe
 | Rumble | moto sysfs | ✅ Matches the plan; tests pass |
 | LEDs | MAX_LIGHTS 0, "no RGB on RG XX" | **Reversed.** RG40XX H/V and RG CubeXX do have RGB. An MCU drives it over UART5, so it does not appear in `/sys/class/leds`. That is why the first check missed it (03) |
 | Brightness / displaycal | same disp ioctls as tg5040 | ✅ Works as predicted. Tests pass, including keeping settings through sleep |
-| Install | TF1 gets one file; NextUI on TF2; no TF1-only mode | ✅ Matches the plan. Mountpoint and cmp checks protect TF1 writes |
+| Install | TF1 gets one file; NextUI on TF2; no TF1-only mode | ✅ Matches the plan on the stock OS and StockMod, except that the boot shim also rewrites its log `nextui-h700.log` on TF1 each boot (02). Mountpoint and cmp checks protect `dmenu.bin` writes. BaseOS needs no TF1 file |
 | Splash | per-panel raw-BMP `dd` assets | Changed from the plan. `fbsplash` draws text. No separate assets are needed for each resolution (02) |
 | RG28XX rotation | SDL-level first, GL hook fallback | ✅ SDL/driver rotation alone works. Adding the GL hook caused double rotation and broke minarch scaling. It was removed after hardware tests (04) |
 | HDMI | stretch goal | ✅ Supports disp2/fbdev hotplug, layer-geometry repair, and ALSA routing (04) |

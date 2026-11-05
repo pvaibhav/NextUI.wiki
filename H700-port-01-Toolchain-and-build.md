@@ -23,8 +23,11 @@ no longer shares the tg5040 container tag.
 Integration points:
 - Root `makefile`: `PLATFORMS = tg5050 tg5040 h700`; the `make h700` dispatcher runs
   the full `common` staging target for H700, while `make shell` passes
-  `PLATFORM=$(PLATFORM)` through (and `makefile.toolchain` injects
-  `-e PLATFORM -e UNION_PLATFORM` into the container).
+  `PLATFORM=$(PLATFORM)` through to `makefile.toolchain`. Its `build`, `build-cores`
+  and `build-core` targets pass `-e PLATFORM -e UNION_PLATFORM` into the container.
+  Since `h700-rc9` (`c1434206`), the interactive shell starts bash directly and relies
+  on the image's own `UNION_PLATFORM`; through `h700-gm` it exported the variables
+  itself.
 - With `PLATFORM=h700`, `makefile.toolchain` clones `toolchains/h700-toolchain/`
   and uses `ghcr.io/loveretro/h700-toolchain:latest`. This follows the tg5040/tg5050
   pattern without remapping.
@@ -44,10 +47,27 @@ and `--gc-sections`. This leaves nothing reachable. The linker creates a ~10KB s
 as soon as minarch resolves `retro_init`. Upstream is unaffected. It runs a plain
 `make` in the container and passes `UNION_PLATFORM` through the environment. There, a
 makefile assignment still takes priority. The h700 branch added the command-line form in
-`d4fc5b51`. It broke picodrive (worked around per-core in `04a1d62d`). It also shipped a
+`d4fc5b51` (2026-07-08). It broke picodrive and pcsx_rearmed. It also shipped a
 stub PS1 core for h700, tg5040, and tg5050 in the 20260720 and 20260724 builds
-([#19](https://github.com/pvaibhav/NextUI/issues/19)). The guest commands now match
-upstream and the per-core workarounds are gone.
+([#19](https://github.com/pvaibhav/NextUI/issues/19)). `469dd2c5` (2026-07-24) fixed
+the cause. The guest commands now run a plain `make`, as upstream does, and pass the
+platform only through the environment.
+
+Two kinds of picodrive workaround existed. Only one was removed:
+
+- `04a1d62d` added `picodrive_FLAGS += PLATFORM=libretro` to the shared
+  `workspace/all/cores/makefile`. `469dd2c5` reverted it, and that file matches main again.
+- The H700 picodrive patch, `workspace/h700/cores/patches/picodrive.patch`, still has
+  two H700-only changes, from `e1596f67` and `4c1a6a91` (both 2026-07-08). Its `h700`
+  platform block sets `override PLATFORM := libretro`, and after `include Makefile` it
+  filters `-flto`, `-flto=4`, `-fuse-linker-plugin` and `-fwhole-program` out of
+  `CFLAGS` and `LDFLAGS`. Both are present in `h700-rc8`, `h700-rc11` and the merged
+  code. No other H700 core patch has either change.
+
+The `override` repeats what the root fix now guarantees. The git history does not
+show whether the LTO filter is still needed on its own. `e1596f67` added it on the
+same day as `d4fc5b51`, when PLATFORM was being overridden. Nobody has recorded a
+picodrive build without it since.
 
 A stub core links and installs without reporting a problem. It fails only when
 minarch resolves `retro_init`. If you suspect a core, check its symbols directly
@@ -103,15 +123,19 @@ placed at `.system/h700/etc/ssl/certs/ca-certificates.crt`; `launch.sh` sets
 `CURL_CA_BUNDLE` to that path. Since NextUI's bin directory is first on `PATH`, this
 works on stock OS without installing or replacing anything on TF1.
 
-CI now applies that rule to the highest-risk h700 GUI binary:
-`workspace/h700/check-settings-ldd.sh` runs `ldd` for `settings.elf` in an Ubuntu
-22.04/Jammy arm64 runtime with `.system/h700/lib` first, and fails on unresolved
-libraries or missing gio/glib linkage.
+Through `h700-gm`, CI applied that rule to the highest-risk h700 GUI binary:
+`workspace/h700/check-settings-ldd.sh` ran `ldd` for `settings.elf` in an Ubuntu
+22.04/Jammy arm64 runtime with `.system/h700/lib` first, and failed on unresolved
+libraries or missing gio/glib linkage. `h700-rc9` (`08d11894`) removed the script and
+its CI steps after upstream review. Run the same `ldd` check by hand when the library
+set changes.
 
 ### Updater detection (multi-platform SD cards)
 `skeleton/BOOT/common/updater` detects H700 via `grep -q sun50iw9
-/proc/device-tree/model` **before** the `*"0xd03"*` cpuinfo case. H700's cpuinfo is
-not enough to tell it apart from other A53 platforms. On Anbernic the normal boot path doesn't go
+/proc/device-tree/model` **before** its cpuinfo `case`. H700's cpuinfo (CPU part
+`0xd03`) is not enough to tell it apart from other A53 platforms. Through `h700-gm`
+the `case` also had a `*"0xd03"*` branch for zero28, guarded so that it could not
+override H700; `h700-rc9` (`a9b8470c`) removed that branch. On Anbernic the normal boot path doesn't go
 through `updater` (our dmenu.bin calls `.tmp_update/h700.sh` directly), but correct
 detection prevents flashing the wrong platform if a multi-platform card moves between devices.
 
@@ -142,9 +166,11 @@ future stock-OS port:
    systems). Link `-lGLESv2 -lEGL` directly instead of trusting sibling-platform
    pkg-config for GPU libs.
 4. **LTO + libretro cores.** The inherited `-flto` broke picodrive: the linker plugin
-   dropped libretro glue objects. The h700 cores makefile disables LTO / filters
-   linker-plugin flags for affected cores, and pins `override PLATFORM := libretro`
-   for reproducible clean rebuilds.
+   dropped libretro glue objects. The H700 picodrive patch
+   filters the LTO and linker-plugin flags and pins `override PLATFORM := libretro`. These changes are in the patch, not the cores makefile.
+   The broader stub-core failure in 2026-07 came from the command-line `PLATFORM`
+   described above, which also hit pcsx_rearmed. See that section for what was
+   reverted and what remains.
 5. **Launch scripts must support the target shell.** Stock `/bin/sh` is **dash**. The bash-only syntax `&>`
    was used throughout the tg5040 pak scripts we copied. dash reads it as
    "background the command and truncate a file named by the next word". Launch
@@ -175,15 +201,19 @@ After `make setup && make h700`, the staging tree contains:
 - `build/SYSTEM/h700/bin/*` contains nextui.elf, minarch.elf, keymon.elf, batmon.elf, audiomon.elf,
   gametimectl.elf, syncsettings.elf, nextval.elf, show2.elf, settings.elf, clock, …
   plus `ledcontrol.elf` and `bootlogo.elf` (both gated to tg5040/tg5050/h700; Bootlogo
-  ships in `EXTRAS/Tools/h700/Bootlogo.pak`), `poweroff_next`/`reboot_next`, `curl`, and
-  `rfkill`. H700 builds its own minimal `/dev/rfkill` ioctl tool because stock
-  rfkill may be absent.
+  ships in `EXTRAS/Tools/h700/Bootlogo.pak`), `poweroff_next`/`reboot_next`, `curl`,
+  `evtest` and `jstest`. Through `h700-gm` the build also shipped its own minimal
+  `/dev/rfkill` ioctl tool. `h700-rc9` (`fa3b9731`) removed it because stock OS,
+  StockMod and BaseOS all provide `rfkill`. BaseOS uses a BusyBox applet.
 - `build/SYSTEM/h700/lib/` contains libmsettings.so, libbatmondb.so, libgametimedb.so, …
   plus the bundled SDL2/tinyalsa/libpng12 set above.
 - `build/SYSTEM/h700/cores/*.so` contains the full core list matching tg5040.
 - `build/SYSTEM/h700/shaders/` contains the portable tg5040 `.glsl` set for ES 3.0.
 - `build/BOOT/common/h700.sh` is the installer. `build/BASE/h700/dmenu.bin` is the boot shim described in 02.
-  NextCommander is built with `patches/NextCommander-h700.patch`.
+  A second copy goes to `build/SYSTEM/h700/dat/dmenu.bin` so updates can refresh TF1.
+- NextCommander (Files.pak) used `patches/NextCommander-h700.patch` through
+  `h700-rc11`; in rc11 the patch only switched on the TrimUI button settings. The
+  merged code (`fb6a4113`) removed the patch and builds NextCommander unmodified.
 
 The later `make special && make package` steps rename `build/SYSTEM` to
 `build/PAYLOAD/.system`, move the updater tree to `.tmp_update`, and create the

@@ -7,7 +7,22 @@ result, and the device used. It does not decide whether a test blocks Alpha, Bet
 [09-roadmap](H700-port-09-Roadmap). Test details for each core are in
 [10-core-game-matrix](H700-port-10-Core-game-matrix).
 
-Results are recorded through 2026-08-09. Builds progressed from Alpha to `h700-beta1`, then `h700-rc1` through `h700-rc8`. `h700-rc8` is the golden master. It was rebuilt on the NextUI v6.14.0 commit to keep RetroAchievements working. See [09](H700-port-09-Roadmap#current-position).
+<a id="record-scope"></a>
+
+**Scope of this record.** H700 support is now part of official NextUI, from v6.15.0.
+It was merged as [LoveRetro/NextUI#807](https://github.com/LoveRetro/NextUI/pull/807)
+on 2026-10-02 UTC, with commit `fb6a4113`. This page is the port's pre-merge test record, kept
+as history. It is not a test report for official NextUI releases.
+
+- Most results were recorded through 2026-08-09 on the fork's builds: Alpha,
+  `h700-beta1`, then `h700-rc1` through `h700-rc8`. `h700-rc8` was chosen then as the
+  golden master. It was rebuilt on the NextUI v6.14.0 commit, without a later
+  RetroAchievements change that broke achievements (see [09](H700-port-09-Roadmap#current-position)).
+- INPUT-07 was added on 2026-09-27 for `h700-rc11`.
+- The later tags `h700-gm` (2026-08-15) and `h700-rc9` through `h700-rc11`
+  (2026-09-07 to 2026-09-27), and the merged code, changed behavior that some rows
+  describe. Notes on those rows say what changed. No row was re-run for those builds
+  unless it says so, and no row here is a result for official v6.15.0.
 
 ## Status and evidence rules
 
@@ -35,6 +50,7 @@ suggests a regression (a bug caused by a change) on a specific model. The device
 | RG34XXSP | User-tested | 720×480, dual sticks, clamshell lid |
 | RG28XX | User-tested | 480×640 portrait panel and rotation |
 | RGcubexx | Community-tested | 720×720 general UI scaling only |
+| RG SP | Checked live (INPUT-07 only, `h700-rc11`) | 720×480, no sticks; SDL built-in pad layout only |
 | TrimUI Brick TG5040 | Checked live | Reference for checking shared code for bugs caused by changes |
 
 ## Build and binary compatibility
@@ -42,9 +58,13 @@ suggests a regression (a bug caused by a change) on a specific model. The device
 | ID | Test | Status | Evidence/device | Result and notes |
 |---|---|---|---|---|
 | BUILD-01 | H700 staging build using CI steps (`make setup`, then `make h700`) | ✅ | CI/release build | H700 binaries, tools, cores, libraries, boot shim, and installer assets are staged successfully |
-| BUILD-02 | Full tg5040 build to check shared-code changes for new bugs | ✅ | TrimUI Brick / shared `h700-rc8` artifact | The same candidate runs on tg5040. Users report LedControl settings do not stick on TrimUI in this version ([#23](https://github.com/pvaibhav/NextUI/issues/23)). The H700 LED path is separate (LED-01…). Track this as a tg5040 bug caused by a change, not an H700 build failure |
-| BUILD-03 | Jammy `settings.elf` runtime linkage check | ✅ | Automated container check | The H700 library path works, and the required gio/glib libraries are linked |
+| BUILD-02 | Full tg5040 build to check shared-code changes for new bugs | ✅ | TrimUI Brick / shared `h700-rc8` artifact | The same candidate runs on tg5040. Users report LedControl settings do not stick on TrimUI in this version ([#23](https://github.com/pvaibhav/NextUI/issues/23)). The H700 LED path is separate (LED-01…). Track this as a tg5040 bug caused by a change, not an H700 build failure. |
+| BUILD-03 | Jammy `settings.elf` runtime linkage check | ✅ | Automated container check | The H700 library path works, and the required gio/glib libraries are linked. |
 | BUILD-04 | Bundled curl static linkage and HTTPS | ✅ | arm64 Jammy container | Pinned musl curl 8.21.0 + OpenSSL 3.5.7 has no dynamic section; DNS and TLS reach the RetroAchievements API using the bundled CA file (HTTP 422 is the expected unauthenticated response) |
+
+For BUILD-02, `h700-rc9` includes `62726c16`, which stops Brick and Brick Pro saving LED settings to the Smart Pro file. That commit does not cite #23, and no re-test is recorded.
+
+For BUILD-03, `h700-rc9` (`08d11894`) removed `check-settings-ldd.sh` from CI after upstream review. Later builds therefore have no automated result for this row.
 
 ## Boot, install, and launcher
 
@@ -52,9 +72,11 @@ suggests a regression (a bug caused by a change) on a specific model. The device
 |---|---|---|---|---|
 | BOOT-01 | Cold boot to NextUI and at least 10 reboots | ✅ | RG40XXV | Stable boot with reasonable startup time |
 | BOOT-02 | Stock-card hijack with the required **old style** theme | ✅ | RG40XXV/RG34XXSP | `/mnt/mmc/dmenu.bin` launches NextUI from TF2 |
-| BOOT-03 | Limit on repeated launcher crashes | ➖ | Design / accepted | The code stops restarting the launcher after five crashes, then powers off. Deliberately causing this in an end-to-end test is not required for release of `h700-rc8` |
+| BOOT-03 | Limit on repeated launcher crashes | ➖ | Design / accepted | In `h700-rc8`, the code stopped restarting the launcher after five crashes, then powered off. Deliberately causing this in an end-to-end test was not required for release of `h700-rc8`. |
 | BOOT-04 | Remove `dmenu.bin` to restore stock boot | ➖ | Design inspection | Stock `dmenu_ln` cannot launch NextUI when the single hijack file is missing. There is no separate uninstall process |
 | BOOT-05 | Stock **MU style** theme behavior | ✅ | On-device observation | MU style bypasses `/mnt/mmc/dmenu.bin` and boots the stock/MU frontend; NextUI cannot show a warning in the shim |
+
+For BOOT-03, `h700-rc9` (`c0456496`) removed the limit, so later builds keep restarting `nextui.elf` (02).
 
 ## Display and user interface
 
@@ -108,9 +130,11 @@ suggests a regression (a bug caused by a change) on a specific model. The device
 | POWER-01 | Manual/automatic deep sleep and wake | ✅ | RG40XXV, RG34XXSP | Repeated sleep/wake, in-game resume, and wake without the former ALSA delay pass |
 | POWER-02 | Fast resume and power-off auto-resume | ✅ | RG40XXV, RG34XXSP | Resume returns to the running game as designed |
 | POWER-03 | RG34XXSP lid close/open | ✅ | RG34XXSP | Closing the lid puts the device to sleep. Opening it wakes the device. POWER may wake it from light sleep with the lid closed. After waking from deep sleep, it goes back to sleep while the lid stays closed |
-| POWER-04 | Charging indication and sleep while charging | ✅ | RG34XXSP | The indicator works. Shared product behavior allows light/screen-off sleep and prevents deep sleep while charging |
+| POWER-04 | Charging indication and sleep while charging | ✅ | RG34XXSP | The indicator works. Shared product behavior allows light/screen-off sleep and prevents deep sleep while charging. This was tested with the rc8 rule, USB `online` alone. |
 | POWER-05 | Battery percentage versus stock | ✅ | RG34XXSP | The percentage after a fresh boot matches stock. After long sleep, the top-bar icon and Battery pak briefly showed different values |
 | POWER-06 | Overnight suspend drain versus stock | ✅ | RG34XXSP | Sleep-drain work completed and verified against stock OS |
+
+For POWER-04, `h700-rc9` (`7e641b76`) also requires a positive `time_to_full_now`. This has not been re-tested. See 06.
 
 ## Games and performance
 
@@ -156,7 +180,7 @@ See [10-core-game-matrix](H700-port-10-Core-game-matrix) for the record for each
 | ID | Test | Status | Evidence/device | Result and notes |
 |---|---|---|---|---|
 | CAP-01 | FN1/FN2/HOME assignable pak actions | ➖ | RG XX hardware/platform API | RG XX devices have no dedicated buttons; Settings hides the assignment UI |
-| CAP-02 | Keep awake over USB data connection | ➖ | H700 platform API | `PLAT_isUSBConnected()` is a stub; charging-state power behavior is covered by POWER-04 |
+| CAP-02 | Keep awake over USB data connection | ➖ | H700 platform API | In `h700-rc8`, `PLAT_isUSBConnected()` was a stub; charging-state power behavior is covered by POWER-04. |
 | LED-01 | RGB LEDs driven over the UART5 MCU | ✅ | RG40XXV | Tested from start to finish: raw frames light the left stick ring, and NextUI drives it with the `0x440044` default set after update. The second bank controls nothing on the V. This confirms `dev_num_leds = 1`. `/dev/ttyS5` is free (console and getty are on `ttyS0`) |
 | LED-02 | Colour, brightness, all four effects | ✅ | RG40XXV | User-verified in LedControl |
 | LED-03 | Ambient Mode narrowed to Off/On | ✅ | RG40XXV | User-verified |
@@ -164,14 +188,20 @@ See [10-core-game-matrix](H700-port-10-Core-game-matrix) for the record for each
 | LED-05 | Speed control | ✅ | RG40XXV | Rainbow/Rainbow Multi take a continuous 0-255 speed byte and vary smoothly across the whole 0-4900 range. Breathe has only the three firmware rates (modes 2/3/4), so its Speed row divides the range into thirds, one for each rate. This is a known cosmetic quirk, not a defect |
 | LED-06 | tg5040 regression after `PLAT_getNumLeds` | ✅ | TrimUI Brick | Per-LED mapping is still correct. Each LED responded to its own mode change. In this path, a wrong count would write brightness 0 to the global `max_scale` and turn off every LED |
 | LED-07 | Ambient Mode UI when lights ≤2 / 0 | ✅ | RG40XXV, RG34XXSP | Ambient Mode appears on RG40XXV (≤2 lights, Off/On). Hidden on RG34XXSP (0 lights / no RGB) |
-| LED-01b | Two-bank models, bank order | ⚠️ | External users (RG40XX H / RG CubeXX class) | Only the right LED responds; the left cannot be changed. Likely caused by bank-order / `H700_LED_RIGHT_FIRST` mapping. Single-bank RG40XXV path (LED-01) remains Pass. Accepted known bug for the merge PR. The maintainer has no dual-bank device. Upstream decides whether to merge with the bug or wait for a fix |
+| LED-01b | Two-bank models, bank order | ⚠️ | External users (RG40XX H / RG CubeXX class) | Only the right LED responds; the left cannot be changed. Likely caused by bank-order / `H700_LED_RIGHT_FIRST` mapping. Single-bank RG40XXV path (LED-01) remains Pass. Accepted known bug for the merge PR. The maintainer has no dual-bank device. At the time, upstream had to decide whether to merge with the bug or wait for a fix. |
+
+For CAP-02, `h700-rc9` (`53f704cb`) implemented USB-host detection and shows the Settings toggle on H700. No test of it is recorded here, so this row stays ➖ for rc8 and has no result for later builds.
+
+For LED-01b, `h700-rc9` (`16663cfc`) changed how each bank's colour and brightness are sent and removed the `H700_LED_RIGHT_FIRST` switch. The frame now always sends the right bank first. No dual-bank re-test is recorded.
 
 <a id="test-execution-protocol"></a>
 
 ## Run the tests
 
 - Candidate builds must record BUILD-01, BUILD-02, BUILD-03, and BUILD-04 against
-  the actual build being promoted.
+  the actual build being promoted. This was the rule for the fork's RC builds.
+  `h700-rc9` removed BUILD-03's automated script. Run the `ldd` check
+  by hand, as described in 01.
 - Changes under `workspace/all/` require both H700 and tg5040 builds.
 - A new device needs a short shared-runtime check and tests for its hardware/model
   differences. Repeat the full matrix only if there is a specific risk.

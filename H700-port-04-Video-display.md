@@ -3,7 +3,7 @@
 # 04. Video, display, rotation, HDMI, and DisplayCal
 
 This chapter records the H700 display stack, why it is built this way, and the
-hardware tests behind those decisions. The current test results and per-device
+hardware tests behind those decisions. The pre-merge test results and per-device
 coverage are in [08. Testing status](H700-port-08-Testing-status). Release criteria
 and deferred work are in [09. Roadmap](H700-port-09-Roadmap).
 
@@ -30,11 +30,13 @@ The stack:
   current NextUI, so no rebase onto 2.30 was needed.
 - GLES is linked directly (`-lGLESv2 -lEGL`), **not** through the SDK's pkg-config,
   because of the libUMP dependency trap (see 01).
-- `generic_video.c` gained hard error checks. If SDL init, window creation, renderer
-  creation, or GL context creation fails, it now calls `exit(1)` instead of
+- `generic_video.c` gained hard error checks. If window creation, renderer
+  creation, or GL context creation fails, it calls `exit(1)` instead of
   continuing. The device has no display fallback, so reporting an error and entering
-  the crash-restart loop, which has a retry limit, is better than a black screen.
-  The launcher powers off after the crash limit.
+  the launcher's restart loop is better than a black screen. The port also added an
+  `SDL_Init` check; `h700-rc9` (`b496645d`) removed it after upstream review. Through
+  `h700-gm` the launcher powered off after five crashes in a row. Since `h700-rc9`
+  (`c0456496`) it keeps restarting (02).
 
 <a id="panel-geometry-and-scaling-context"></a>
 
@@ -44,7 +46,7 @@ The stack:
 |---|---|---|---|
 | RG40XXV | 640×480 4:3 | 640×480 | Native landscape reference panel |
 | RG34XXSP | 720×480 3:2 | 720×480 | Broad UI and scaling tests from initial development |
-| RG SP | 720×480 3:2 | 720×480 | Same panel as RG34XXSP (`rg34xxsp_v1`, identical DTB timings); based on firmware, never run on hardware |
+| RG SP | 720×480 3:2 | 720×480 | Same panel as RG34XXSP (`rg34xxsp_v1`, identical DTB timings). Added from firmware analysis; later used on a real unit (refresh measured in `a2a64f04`, INPUT-07). The test report has no RG SP display row |
 | RG28XX | 480×640 portrait | 640×480 logical | Driver-level rotation; see the rotation decision below |
 | RGcubexx | 720×720 | 720×720 | `panel_w/panel_h` 720×720 (`DEVICE=rgcubexx`); community scaling feedback available |
 
@@ -57,9 +59,9 @@ RetroAchievements keyboard and screenshots. Local observations also cover 640×4
 and rotated 480×640, and a community tester reported normal general UI scaling on
 the 720×720 RGCubeXX. The test report keeps the maintained coverage record.
 
-**Overlay assets matched to each panel** are a separate content question. The H700
-tree ships empty `Overlays/<system>/` directories and two GBA PNGs at **1024×768**,
-which is the TrimUI Brick's size. It has no assets for H700's three logical
+**Overlay assets matched to each panel** are a separate content question. The shared
+release tree at `skeleton/BASE/Overlays` ships empty `Overlays/<system>/` directories
+and two GBA PNGs at **1024×768**, which is the TrimUI Brick's size. It has no assets for H700's three logical
 rendering resolutions: 640×480 (including the driver-rotated RG28XX), 720×480, and
 720×720. The overlay GLES path itself runs on Mali. The Input tester adapts to the
 device. Display controls that have no effect are hidden, and Fn-switch settings are
@@ -91,8 +93,9 @@ one of the two planned rotation layers:
 This affects the Bootlogo pak. The bootloader draws `bootlogo.bmp` in the panel's
 native, unrotated orientation, so the 480×640 presets are stored rotated 90°
 counterclockwise in the file. On the RG28XX, the pak now rotates previews 90°
-clockwise (`BOOTLOGO_PREVIEW_ROTATE_CW` in platform.h, off by default on other
-devices), so the carousel shows what the panel will actually display at boot.
+clockwise, so the carousel shows what the panel will actually display at boot. Since
+`h700-rc9`, `bootlogo.c` does this when `DEVICE=rg28xx`; through `h700-gm` the switch
+was `BOOTLOGO_PREVIEW_ROTATE_CW` in `platform.h`.
 Applying a logo already worked. The user verified that an applied logo appears
 upright at power-on.
 
@@ -101,8 +104,11 @@ upright at power-on.
 HDMI is plug and play. When a cable is connected or disconnected, the running app
 quits through the existing `GFX_hdmiChanged()` code (inline in nextui, `hdmimon()`
 in minarch, and the settings main loop), and the relauncher restarts it.
-`PLAT_initPlatform()` sets the output to match the cable state *before* SDL video
-starts, so booting with the cable attached works the same way without extra work.
+The output is set to match the cable state *before* SDL video starts, so booting with
+the cable attached works the same way without extra work. Since `h700-rc9`
+(`0ce6c157`), shared `GFX_init` reads `GetHDMI()` into `hdmi_active`, calls
+`PLAT_initPlatform()`, and then calls `SetHDMI()`. Through `h700-gm`,
+`PLAT_initPlatform()` did this itself.
 
 - `GetHDMI()` detects hotplug by probing `/sys/class/extcon/hdmi/state`,
   `cable.0/state`, and `cable.1/state`. Verified on hardware: `cable.0/state` holds
@@ -121,7 +127,7 @@ starts, so booting with the cable attached works the same way without extra work
   4.9.170, verified).
 - The mali SDL window system stores fb0's geometry at video init, so the restarted
   app automatically gets a 1280×720 EGL surface. `hdmi_active`, latched in
-  `PLAT_initPlatform`, sets `FIXED_WIDTH/HEIGHT` to 1280×720 and `MAIN_ROW_COUNT` to
+  `GFX_init` (in `PLAT_initPlatform` through `h700-gm`), sets `FIXED_WIDTH/HEIGHT` to 1280×720 and `MAIN_ROW_COUNT` to
   10, which is tg5050's proven 720p layout at scale 2. minarch rescales games through
   its runtime `DEVICE_WIDTH` latch. `HAS_HDMI` and `HDMI_*` are defined, which also
   turns on guards that were previously unused (the SCALE_CROPPED downgrade and the
@@ -189,15 +195,20 @@ DisplayCal, WiFi, and Bluetooth settings. The FN/mute-toggle menu remains disabl
 **Reboot persistence (fixed 2026-07-09).** `InitSettings()` used to call
 `applyDisplayCalDefaultsForDevice()` every time *after* loading the saved
 `msettings.bin`. This reset the white point and RGB gains to off/100/100/100 on
-every boot and on every client attach. Now only the shm host sets DisplayCal
-defaults, and only when the file is missing or predates v11. Verified on RG40XXV:
-patched values survive reboot. tg5040 has the same bug, hidden by its calibrated
-presets. It is flagged as a separate task.
+every boot and on every client attach. The fix made only the shm host set DisplayCal
+defaults, and only when the file was missing or predated settings version 11. Tests
+on RG40XXV confirmed that patched values survive reboot. tg5040 has the same bug, hidden by its
+calibrated presets. It is flagged as a separate task.
+
+In `h700-rc9`, commit `c747be8f` restarted the H700 settings file at version 1 without
+the inherited TrimUI formats. `InitSettings()` puts the per-device DisplayCal defaults
+into the default record, and the shm host then loads `msettings.bin` over it. A file
+that is incomplete or has an unknown version is ignored, so the device defaults apply.
 
 **Per-model default presets (partly calibrated).** `displaycal.h` has a preset for
-each H700 model: RG28XX, RG34XX, RG34XXSP, RGSP, RG35XX (one preset shared by Plus,
-H, and 2024), RG35XXSP, RG35XXPRO, RG40XXH, RG40XXV, and RGCubeXX. These are
-calibrated and enabled today:
+each H700 `DEVICE`: RG28XX, RG34XX, RG34XXSP, RGSP, RG35XXPlus (shared by Plus and
+2024, which both report `RG35xx`), RG35XXH, RG35XXSP, RG35XXPRO, RG40XXH, RG40XXV, and
+RGCubeXX. These are calibrated and enabled in the merged code:
 
 | Model | Enabled | R / G / B |
 |---|---|---|
@@ -214,15 +225,24 @@ the settings app's reset-to-defaults select presets by exact `DEVICE` token from
 and `rg35xxplus` (for Plus/2024). To calibrate another panel, change only the
 numbers in `displaycal.h`. Default brightness on h700 is 4. The tg5040 Brick keeps 2.
 
+The maintainer's pvaibhav/NextUI fork later replaced the on/off white-point toggle
+with 1D LUT colour correction in `79bab02b`, merged into the fork in `88bc13e9`.
+This is a fork-only feature, absent from official NextUI 6.15. It has Off, On and
+Custom modes. On loads bundled `.cube` files for RG40XXV, RG SP and RG34XXSP and
+falls back to the gains above for other models. Only Custom uses the RGB sliders.
+That change moved the H700 settings file to version 2.
+
 **What actually works on RG XX panels.** LCD backlight brightness, color
 temperature, white-point correction (displaycal), and RGB tuning work. The
 `enhance_*` display controls (contrast, saturation, and exposure) **do nothing on RG
 XX**. Their sysfs attributes exist (00) but have no visible effect. Since
 2026-07-09, H700 hides these controls through the `DeviceInfo` capability gates in
 settings.cpp, including the mute-toggle variants. This was visually verified on
-RG40XXV. The libmsettings code remains as harmless no-ops, because the shared API
-keeps the symbols, and syncsettings still "restores" these values on resume.
-Removing that code would only tidy it up.
+RG40XXV. Through `h700-gm`, libmsettings still wrote the `enhance_*` attributes and
+syncsettings "restored" them on resume, with no visible result. Since `h700-rc9`
+(`317db908`), `SetRawContrast`, `SetRawSaturation` and `SetRawExposure` are empty
+functions. The shared API keeps the symbols, and the commit leaves room for a later
+LUT-based version.
 
 ## Incident: alpha/tinted-bitmap blits (libpng, not blending)
 

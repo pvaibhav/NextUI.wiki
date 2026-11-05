@@ -2,13 +2,19 @@
 
 # 00. Device and OS facts
 
-Verified facts and test notes for the H700 platform. Current pass/fail results are
+Verified facts and test notes for the H700 platform. Recorded pass/fail results are
 in [08](H700-port-08-Testing-status); release decisions are in [09](H700-port-09-Roadmap).
-Everything here was checked live on hardware
-over SSH (probed 2026-07-08, with corrections from development and review
-through 2026-07-10) or found in git history. Run the probes again after any
+The hardware facts come from live SSH probes on 2026-07-08, development and review
+corrections through 2026-07-10, and git history. Those probes ran on the Anbernic stock
+OS. StockMod is a modified stock image with the same Ubuntu userland. BaseOS is a
+separate BusyBox-based OS with its own init and services, so the userland, boot-chain
+and service facts below do not describe BaseOS. See the
+[BaseOS repository](https://github.com/pvaibhav/BaseOS). Run the probes again after any
 Anbernic stock-firmware update. Paths have stayed the same so far, but the
 `dmenu_ln`/muOS hooks depend on the stockmod version.
+
+Unless a note names an older tag, code references describe the H700 code merged
+into official NextUI in PR #807. That is commit `fb6a4113`, close to `h700-rc11`.
 
 ## Devices
 
@@ -18,7 +24,12 @@ Anbernic stock-firmware update. Paths have stayed the same so far, but the
 | Anbernic RG40XXV (H700) | Probed live | 640×480, one stick, HDMI; primary probe device |
 | Anbernic RG34XXSP (H700) | User-tested | 720×480, dual sticks, clamshell lid sensor |
 | Anbernic RG28XX (H700) | User-tested | Rotated 480×640 panel |
-| Anbernic RG SP (H700) | Firmware-analysed | 720×480, **no** sticks; RG34XXSP hardware minus the sticks |
+| Anbernic RG SP (H700) | Analysed from firmware, then tested live | 720×480, **no** sticks; RG34XXSP hardware minus the sticks. |
+
+RG SP support began with firmware analysis without hardware in `87e75e98` on
+2026-07-29. Later work used a real unit. Panel refresh was measured by IRQ timing
+in `a2a64f04` on 2026-09-15, and [INPUT-07](H700-port-08-Testing-status#input-and-controllers)
+records a live SDL check.
 
 ### RG SP vs RG34XXSP
 
@@ -48,9 +59,11 @@ with a correct 720×480 image. Do not use the vendor bootlogo to find the panel 
 - SoC: Allwinner H700, device-tree compatible: `allwinner,h616`, `arm,sun50iw9p1`
 - `/proc/device-tree/model`: `sun50iw9`
 - Kernel: `Linux ANBERNIC 4.9.170 #16 SMP PREEMPT aarch64` (built 2026-05-21)
-- Userland: **Ubuntu 22.04 (Jammy) arm64, glibc 2.35**, full distro with apt,
+- Userland (stock OS and StockMod): **Ubuntu 22.04 (Jammy) arm64, glibc 2.35**, full distro with apt,
   systemd, and sshd already installed. **`/bin/sh` is dash, not bash**. Pak/launch scripts
   must be POSIX (`&>` silently backgrounds under dash; this broke game launch once).
+  BaseOS instead runs BusyBox init with BusyBox tools and no systemd; its `/bin/sh` is
+  BusyBox, so the same POSIX rule applies.
 - RAM: 1 GB (`MemTotal: 996628 kB`)
 - CPU: 4× Cortex-A53 (`CPU part 0xd03`), cpufreq 480 MHz – 1.512 GHz, single cluster
   - governors: `interactive conservative ondemand userspace powersave performance schedutil`
@@ -101,6 +114,17 @@ The GPU configuration below is fully verified.
   was historically always 0 and remains unused; see 05.
 
 ### Input
+
+The event numbers below are what the 2026-07 RG40XXV stock-OS probe saw. The kernel
+does not promise this order, and most NextUI code does not rely on it. Platform input
+opens every `/dev/input/event0`..`event11` and handles any key or axis code it knows,
+from any device ([`platform.c`](https://github.com/pvaibhav/NextUI/blob/990b85df/workspace/h700/platform/platform.c#L78-L111)).
+Only the SDL joystick skip looks a device up by name, `ANBERNIC-keys`. Two paths do
+use fixed numbers. `PLAT_shouldWake` opens `event0` for POWER, and keymon opens
+`event0`..`event2` and reads MENU, SELECT and the volume keys from any of them
+([`keymon.c`](https://github.com/pvaibhav/NextUI/blob/990b85df/workspace/h700/keymon/keymon.c#L28-L94)).
+If firmware renumbers the devices, check those two paths first.
+
 - `event0` is `axp2202-pek`, the PMIC power button. KEY_POWER = 116.
 - `event1` is `ANBERNIC-keys` (gpio-keys-polled), with handlers `kbd js0 event1`.
   - KEY bits: {1, 114, 115, 304–316, 354}, **no d-pad keycodes**; the d-pad is sent
@@ -179,13 +203,25 @@ The GPU configuration below is fully verified.
   - `moto` controls the rumble motor. Write 1/0 to turn it on/off. This is confirmed working.
   - `work_led` controls the small power-indicator LED next to the charge LED. It is present on every
     H700 model, separate from the RGB stick LEDs. **Polarity is `0=off, 1=on`**. An
-    earlier note here had it backwards. Verified the same way on RG40XXV and RG28XX:
-    the LED is lit through stock boot and goes out as soon as NextUI's `launch.sh`
-    writes `0`. Plugging in USB lights it independently of any of this.
-    The port writes `0` on wake and `1` on sleep (`PLAT_enableBacklight`), so in
-    practice the LED marks *sleep*, not power. That comes from the old
-    rg35xxplus port and is deliberate on every model. Do not "correct"
-    the polarity of those writes based on the old comment.
+    earlier note here had it backwards. Verified the same way on RG40XXV and RG28XX
+    with the `h700-rc8`-era build: the LED is lit through stock boot and went out as
+    soon as that build's `launch.sh` wrote `0`. Plugging in USB lights it
+    independently of any of this.
+    The meaning of the LED changed in `h700-rc9` (`7de90a16`, 2026-09-07):
+    - Through `h700-rc8` and `h700-gm`, the port copied the old rg35xxplus port.
+      `launch.sh` wrote `0`, `PLAT_enableBacklight(1)` wrote `0`, `PLAT_enableBacklight(0)`
+      wrote `1`, and the `suspend` script wrote `1` before sleep and `0` after resume.
+      The LED was off while awake and lit while asleep.
+    - From `h700-rc9`, the LED means *on and awake*. `h700_init_leds` in
+      [`h700-init.sh`](https://github.com/pvaibhav/NextUI/blob/990b85df/skeleton/SYSTEM/h700/bin/h700-init.sh#L105-L108)
+      writes `1` at launch, and
+      [`PLAT_enableBacklight`](https://github.com/pvaibhav/NextUI/blob/990b85df/workspace/h700/platform/platform.c#L699-L716)
+      writes `enable ? 1 : 0` before its HDMI check, so screen-off sleep turns the LED off
+      even on HDMI. `PLAT_powerOff` calls `PLAT_enableBacklight(0)`, and the `suspend`
+      script writes `0` in `before()` and `1` in `after_sync()`.
+    No hardware check of the rc9 behavior is recorded in [08](H700-port-08-Testing-status).
+    The commit message reports the old behavior ("off during use and on while asleep")
+    as the problem it fixes.
   - `workled_sleep` controls LED behavior during sleep.
   - The kernel also exposes `lowpwr_led` and `led_test`.
   - `mcu_pwr` controls the power rail for the RGB LED MCU. Write 1 to enable it. See "RGB LEDs" below.
@@ -211,9 +247,13 @@ as LED-class devices. On an RG40XXV, `/sys/class/leds` is empty, there is no
 - Frame: `<mode> <brightness> <payload...> <checksum>`, checksum = `sum(preceding) & 0xFF`,
   written as raw bytes. Brightness is one byte for the whole strip (0-255).
   - Mode 1 is solid colour. Its payload has 8 RGB triplets for one bank, then
-    8 for the other, for 16 positions in two banks of 8. Only this mode supports per-bank colour.
+    8 for the other, for 16 positions in two banks of 8.
   - Modes 2, 3, and 4 are fast, medium, and slow breathing. Their payload has
-    16 RGB triplets, with one colour for all positions.
+    16 RGB triplets. Through `h700-gm` the port repeated one colour across all 16.
+    From `h700-rc9` (`16663cfc`) it sends a separate colour for each bank, as KNULLI
+    does, and dims each bank through its RGB values because the brightness byte is
+    shared. The commit message states that the firmware accepts separate bank colours
+    in breathing modes; no test row in 08 records it.
   - Modes 5 and 6 are monochrome and multicolour rainbow. Their payload is `<1> <1> <speed 0-255>`.
 - The MCU animates on its own. The port has no userspace animation.
   Effect ids are mapped to these modes in `workspace/h700/platform/led.c`.
@@ -246,6 +286,10 @@ mmcblk0p6  →  /mnt/vendor  ext4  (stock frontend, emulators, libs)
 mmcblk0p7  →  /mnt/data    ext4  (also used as swap by loadapp.sh)
 mmcblk0p8  →  /mnt/mmc     vfat  (ROMs partition — user-visible FAT32; our dmenu.bin lives here)
 ```
+This is the stock OS and StockMod layout. A BaseOS card has its own partition
+layout and does not use `dmenu.bin`.
+- The boot shim also writes its log, `nextui-h700.log`, to the root of this FAT
+  partition when it is mounted. See 02.
 - TF2 (second slot): `/dev/mmcblk1p1` → stock mountpoint `/mnt/sdcard`; the port
   mounts it itself when needed (vfat or exfat via helper, with fsck repair, see 02)
 - DTB is read raw from `/dev/mmcblk0` by the old "Panel Fix" tool (offset 17954816, magic `d00dfeed`)
@@ -254,6 +298,11 @@ mmcblk0p8  →  /mnt/mmc     vfat  (ROMs partition — user-visible FAT32; our d
 <a id="stock-os-boot-chain-the-hijack-point"></a>
 
 ### Where NextUI takes over stock boot
+
+This section applies to the stock OS and StockMod. BaseOS does not take this path. Its
+`frontend-session` runs pending `MinUI.zip`/`*.pakz` installers and starts
+`.system/h700/paks/MinUI.pak/launch.sh` directly, and it ships a `dmenu.bin`
+model-string stub for model detection. BaseOS documents this in `docs/01-rootfs-and-init.md`.
 
 systemd `launcher.service` runs `/etc/init.d/launcher.sh start`, which starts
 `brightCtrl.bin`, `cexpert`, and `/mnt/vendor/ctrl/loadapp.sh`. After setting up swap,
@@ -344,8 +393,18 @@ is not enough. See the libasound symbol-versioning and libpng12 pitfalls in 01.
 
 ## Hardware facts still to check
 
-1. The real panel refresh rate is unknown. `SCREEN_FPS 60.0` is assumed and has never been measured.
+1. Panel refresh rate on most models. Through `h700-gm`, `SCREEN_FPS` was a fixed,
+   unmeasured `60.0`. From `h700-rc9` (`5e70800f`) each `DEVICE` has a nominal rate in
+   `detect_device()`, and `h700-rc10` (`a2a64f04`) replaced four of them with measured
+   values: RG28XX 57.7317 Hz and RG40XXV 59.7104 Hz match their DTB timings, and
+   RG34XXSP and RG SP measured 59.5691 Hz over three-minute IRQ runs. The other models
+   still use rates derived from the DTB, and HDMI uses 60 Hz.
 2. Exact stock `RGXX_MODEL` strings for the RG35XX family. (RG40XXH is now
-   confirmed as `RG40xxH`, read from its StockMod `dmenu.bin`.)
-3. RG SP support is based entirely on firmware analysis. It has never been tested on the hardware. Panel geometry, stickless input, and the calibrated displaycal
-   preset all need confirming on a real unit.
+   confirmed as `RG40xxH`, read from its StockMod `dmenu.bin`.) `h700-device.sh`
+   also matches `RG35xxH`, `RG35xxPro` and `RG35xxSP`. This page has no record that
+   those three were read from firmware.
+3. RG SP support started from firmware analysis alone (`87e75e98`, 2026-07-29: "Untested
+   on hardware"). Later work used a real RG SP: the refresh measurement above,
+   USB-host and charging checks (`53f704cb`, `7e641b76`), and the live SDL test in
+   [INPUT-07](H700-port-08-Testing-status#input-and-controllers). The test report still
+   has no RG SP row for panel geometry, the stickless Input pak, or the displaycal preset.
